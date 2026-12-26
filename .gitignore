@@ -31,7 +31,8 @@ frontend/.vite/
 *.log
 backend/evals/results/
 
-# OS / Editor
+# OS / Editor / Hosting
+.vercel
 .DS_Store
 Thumbs.db
 .vscode/
