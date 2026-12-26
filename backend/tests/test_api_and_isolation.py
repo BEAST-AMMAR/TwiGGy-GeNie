@@ -337,3 +337,17 @@ def test_meta_endpoint_returns_states_and_allergens(client: TestClient) -> None:
     assert len(data["allergens"]["extended_advisory"]) >= 10
     assert set(data["active_cities"]) == {"Bengaluru", "Chennai", "Delhi", "Hyderabad", "Mumbai", "Pune"}
 
+
+def test_search_query_handles_attribute_keywords_without_false_zeros(client: TestClient) -> None:
+    hdr = _eval_headers(client, diet="nonveg", allergens=[], city="Bengaluru", budget=500)
+    # Previously query="spicy veg" returned 0 because no dish name contains "spicy"!
+    spicy_res = client.get("/api/restaurants?query=spicy+veg&limit=5", headers=hdr)
+    assert spicy_res.status_code == 200
+    assert spicy_res.json()["count"] > 0
+    assert spicy_res.json()["diet_applied"] == "veg"
+
+    # Unknown restaurant name must STILL return 0
+    unknown = client.get("/api/restaurants?query=Spice+House+7&limit=5", headers=hdr)
+    assert unknown.status_code == 200
+    assert unknown.json()["count"] == 0
+

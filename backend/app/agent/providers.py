@@ -55,7 +55,7 @@ GENIE_TOOL_SCHEMAS: list[dict[str, Any]] = [
         "parameters": {
             "type": "object",
             "properties": {
-                "query": {"type": "string", "description": "Dish or restaurant name keyword"},
+                "query": {"type": "string", "description": "Dish or restaurant name keyword ONLY (e.g. 'biryani', 'dosa', 'prawn curry', 'Spice House 7'). Do NOT put 'spicy', 'veg', 'jain', 'dinner' here."},
                 "cuisine": {"type": "string", "description": "Cuisine like South Indian, North Indian, Chinese, Biryani, Desserts, Street Food, Healthy, Seafood"},
                 "veg_only": {"type": "boolean"},
                 "max_price": {"type": "integer", "description": "Max dish price in rupees"},

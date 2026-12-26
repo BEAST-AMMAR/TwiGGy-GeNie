@@ -346,6 +346,52 @@ def _serialize_profile(profile: Profile) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+# Attribute / noise tokens users and LLMs frequently pass inside `query` even though
+# dish names never contain words like "spicy", "jain", "mild", "dinner", or "lunch".
+_SPICY_TOKENS = frozenset({"spicy", "hot", "teekha", "tikha", "masaledar"})
+_MILD_TOKENS = frozenset({"mild", "non-spicy", "less-spicy", "light"})
+_VEG_TOKENS = frozenset({"veg", "vegetarian", "shakahari"})
+_JAIN_TOKENS = frozenset({"jain"})
+_MEAL_NOISE_TOKENS = frozenset(
+    {"dinner", "lunch", "breakfast", "meal", "meals", "food", "khana", "something", "dish", "dishes", "good", "nice", "bhojan", "garam", "warm", "hot", "for", "two", "please", "with", "without", "no", "in", "under"}
+)
+_SNACK_OR_DESSERT_KEYWORDS = (
+    "chikki", "pani puri", "bhel puri", "vada pav", "dabeli", "brownie", "gulab jamun", "rasmalai", "custard", "sprouts chaat"
+)
+
+
+def _parse_search_query(raw_query: str | None) -> tuple[str | None, bool, bool, int | None, int | None, bool]:
+    """Extract (residual_query, implied_veg, implied_jain, min_spice, max_spice, is_main_meal)."""
+    if not raw_query or not raw_query.strip():
+        return None, False, False, None, None, False
+    tokens = raw_query.strip().lower().split()
+    kept: list[str] = []
+    implied_veg = False
+    implied_jain = False
+    min_spice: int | None = None
+    max_spice: int | None = None
+    is_main_meal = False
+    for tok in tokens:
+        clean = tok.strip(",.?!;:")
+        if not clean:
+            continue
+        if clean in _SPICY_TOKENS:
+            min_spice = 3
+        elif clean in _MILD_TOKENS:
+            max_spice = 2
+        elif clean in _VEG_TOKENS:
+            implied_veg = True
+        elif clean in _JAIN_TOKENS:
+            implied_jain = True
+        elif clean in _MEAL_NOISE_TOKENS:
+            if clean in {"dinner", "lunch", "meal", "meals", "khana", "bhojan"}:
+                is_main_meal = True
+        else:
+            kept.append(clean)
+    residual = " ".join(kept).strip() or None
+    return residual, implied_veg, implied_jain, min_spice, max_spice, is_main_meal
+
+
 def _restaurant_safe_summary(
     r: CachedRestaurant,
     dishes: list[CachedDish],
@@ -354,9 +400,14 @@ def _restaurant_safe_summary(
     now_ist: datetime | None,
     max_price: int | None,
     veg_only: bool,
+    force_jain: bool = False,
+    min_spice: int | None = None,
+    max_spice: int | None = None,
 ) -> dict[str, Any]:
     effective_diet = profile.diet
-    if veg_only and effective_diet in {"nonveg", "eggetarian"}:
+    if force_jain:
+        effective_diet = "jain"
+    elif veg_only and effective_diet in {"nonveg", "eggetarian"}:
         effective_diet = "veg"
 
     safe_dishes: list[CachedDish] = []
@@ -371,6 +422,10 @@ def _restaurant_safe_summary(
         if not ok:
             continue
         if max_price is not None and d.price > max_price:
+            continue
+        if min_spice is not None and d.spice_level < min_spice:
+            continue
+        if max_spice is not None and d.spice_level > max_spice:
             continue
         safe_dishes.append(d)
 
@@ -421,7 +476,9 @@ def search_restaurants(
     profile = _require_profile(db, user_id)
     bounded_limit = max(1, min(int(limit), MAX_SEARCH_LIMIT))
 
-    q_lower = query.strip().lower() if query and query.strip() else None
+    residual_q, implied_veg, implied_jain, min_spice, max_spice, is_main_meal = _parse_search_query(query)
+    eff_veg_only = veg_only or implied_veg
+    q_lower = residual_q
     c_lower = cuisine.strip().lower() if cuisine and cuisine.strip() else None
 
     results: list[dict[str, Any]] = []
@@ -448,17 +505,31 @@ def search_restaurants(
             profile,
             now_ist=now_ist,
             max_price=max_price,
-            veg_only=veg_only,
+            veg_only=eff_veg_only,
+            force_jain=implied_jain,
+            min_spice=min_spice,
+            max_spice=max_spice,
         )
         if not include_closed and not summary["is_open"]:
             continue
         if max_eta_minutes is not None and summary["eta_minutes"] > max_eta_minutes:
             continue
-        if (max_price is not None or veg_only or profile.diet != "nonveg" or profile.allergens) and summary["safe_dish_count"] == 0:
+        if (
+            max_price is not None
+            or eff_veg_only
+            or implied_jain
+            or min_spice is not None
+            or max_spice is not None
+            or profile.diet != "nonveg"
+            or profile.allergens
+        ) and summary["safe_dish_count"] == 0:
             continue
         if q_lower and q_lower not in r.name.lower() and q_lower not in r.cuisine.lower():
-            # Ensure at least one matching dish is safe for user.
-            effective_diet = "veg" if (veg_only and profile.diet in {"nonveg", "eggetarian"}) else profile.diet
+            effective_diet = (
+                "jain"
+                if implied_jain
+                else ("veg" if (eff_veg_only and profile.diet in {"nonveg", "eggetarian"}) else profile.diet)
+            )
             matching_safe = [
                 d
                 for d in dishes
@@ -471,16 +542,30 @@ def search_restaurants(
                     dish_allergens=d.allergens,
                 )[0]
                 and (max_price is None or d.price <= max_price)
+                and (min_spice is None or d.spice_level >= min_spice)
+                and (max_spice is None or d.spice_level <= max_spice)
             ]
             if not matching_safe:
                 continue
         results.append(summary)
 
-    # Sort open restaurants first, then rating desc, then ETA asc.
-    results.sort(key=lambda x: (not x["is_open"], -x["rating"], x["eta_minutes"]))
+    # Sort open restaurants first; for dinner/lunch queries prefer main-meal kitchens over snacks/desserts.
+    meal_cuisines = {"North Indian", "South Indian", "Biryani", "Healthy", "Chinese", "Seafood"}
+    results.sort(
+        key=lambda x: (
+            not x["is_open"],
+            (is_main_meal and x["cuisine"] not in meal_cuisines),
+            -x["rating"],
+            x["eta_minutes"],
+        )
+    )
     payload: dict[str, Any] = {
         "city": profile.city,
-        "diet_applied": "veg" if (veg_only and profile.diet in {"nonveg", "eggetarian"}) else profile.diet,
+        "diet_applied": (
+            "jain"
+            if implied_jain
+            else ("veg" if (eff_veg_only and profile.diet in {"nonveg", "eggetarian"}) else profile.diet)
+        ),
         "allergens_excluded": list(profile.allergens or []),
         "count": len(results[:bounded_limit]),
         "restaurants": results[:bounded_limit],
