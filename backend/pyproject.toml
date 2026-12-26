@@ -1,8 +1,7 @@
 [project]
 name = "backend"
-version = "0.1.0"
-description = "Add your description here"
-readme = "README.md"
+version = "1.0.0"
+description = "Twiggy Genie — FastAPI, Streamable HTTP MCP 2.4.1, and safety-verified food ordering agent"
 authors = [
     { name = "MUHAMMAD AMMAR", email = "muhammada.23.beai@acharya.ac.in" }
 ]

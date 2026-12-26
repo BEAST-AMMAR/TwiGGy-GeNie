@@ -15,28 +15,37 @@ htmlcov/
 node_modules/
 frontend/dist/
 frontend/.vite/
+*.tsbuildinfo
 *.local
 
-# Environment & Secrets
+# Environment & Secrets (NEVER commit!)
 .env
 .env.*
 !.env.example
 *.pem
 *.key
+*.p12
+*.pfx
+claude_desktop_config.json
 
-# Databases & local artifacts
+# Databases & local logs/dumps
 *.db
 *.sqlite
 *.sqlite3
 *.log
+inspector-*.json
+supabase-schema-*.svg
 backend/evals/results/
 
-# OS / Editor / Hosting
+# Internal dev-stage notes (kept locally, excluded from public repo)
+MEMORY.md
+PROJECT_DIARY.md
+ISSUES_AND_FIXES.md
+twiggy-genie-docs/
+
+# Hosting / OS / Editor
 .vercel
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
-
-.vercel
-.env*

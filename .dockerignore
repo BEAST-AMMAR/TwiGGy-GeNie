@@ -1,5 +1,6 @@
 .git
 .gitignore
+.vercel
 .env
 .env.*
 !.env.example
@@ -9,7 +10,14 @@ backend/**/__pycache__
 backend/.pytest_cache
 backend/.ruff_cache
 backend/*.db
+backend/tests
 frontend/node_modules
 frontend/dist
+*.tsbuildinfo
 *.log
+*.svg
+inspector-*.json
+MEMORY.md
+PROJECT_DIARY.md
+ISSUES_AND_FIXES.md
 twiggy-genie-docs

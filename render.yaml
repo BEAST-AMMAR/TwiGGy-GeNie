@@ -14,10 +14,16 @@ services:
         sync: false  # Paste Supabase Direct/Session URL (port 5432) for Alembic
       - key: SECRET_KEY
         generateValue: true
+      - key: ADMIN_KEY
+        generateValue: true
       - key: GEMINI_API_KEY
         sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
       - key: GROQ_API_KEY
         sync: false
+      - key: GROQ_MODEL
+        value: qwen/qwen3.8-27b
       - key: ALLOWED_HOSTS
         sync: false  # e.g. twiggy-genie.onrender.com
       - key: PUBLIC_BASE_URL
