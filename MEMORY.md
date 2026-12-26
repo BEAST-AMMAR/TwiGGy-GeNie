@@ -112,7 +112,11 @@
 - [x] Step 10: T3 OAuth 2.0 + PKCE (`S256`) + DCR verified; 3-stage `Dockerfile`, `docker-compose.yml`, `render.yaml` created
 - [x] Step 11: Final Ruff check, secret scan, `README.md`, `ARCHITECTURE.md`, and initial git commit on `main`
 
-## 8. Next Steps When User Provides External Keys / Starts Docker
-1. Start Docker Desktop → run `docker compose up --build` to verify full Postgres 16 + container build end-to-end.
-2. Add `GEMINI_API_KEY` (and optional `GROQ_API_KEY`, `OPENWEATHER_API_KEY`) to `.env` and re-run `cd backend; uv run python evals/run.py` to record real LLM eval metrics.
-3. Add Neon pooled (`DATABASE_URL`) + direct (`DATABASE_URL_UNPOOLED`) URLs, run `cd backend; uv run alembic revision --autogenerate -m "initial"; uv run alembic upgrade head; uv run python seed_cli.py`, push to GitHub, and deploy via `render.yaml` Blueprint.
+## 8. Updates Applied (26 Dec 2026)
+- **Voice Mode upgraded (`B2`):** Added `POST /api/voice/transcribe` (Gemini inline audio, max 4 MB, rate-limited, returns `503 VOICE_PROVIDER_NOT_CONFIGURED` if key unset) + `MediaRecorder` recording, timer, auto-send/auto-speak `Voice Mode: ON/OFF` toggle, and Brave-aware fallback error handling.
+- **Database switched to Supabase Postgres:** Added `normalize_database_url()` (`postgres://` / `postgresql://` → `postgresql+psycopg://`, auto `sslmode=require` on Supabase hosts, `prepare_threshold=None` for Transaction Pooler port `6543`). Direct/Session port `5432` used for Alembic (`DATABASE_URL_UNPOOLED`). Render stays the Docker host for FastAPI + `/mcp` + built React SPA.
+- **Official Round 2 Rubric Confirmed from Screenshots:** Deadline **Sun 27 Dec 2026, 11:59 PM IST**; 50% live project + 50% 20-min AI walkthrough; 100 base pts + 30 bonus; hidden test runs 15 ordering tasks against `/mcp`.
+
+## 9. Next Step (Waiting on User's `.env` Keys)
+1. User creates `.env` (from `.env.example`) with Supabase `DATABASE_URL` (6543), `DATABASE_URL_UNPOOLED` (5432), `SECRET_KEY`, `GEMINI_API_KEY`, and optional `GROQ_API_KEY` / `OPENWEATHER_API_KEY`.
+2. Run Alembic migration / schema create + seed against Supabase, verify live app + Voice Mode in browser, run real Gemini/Groq evals (`backend/evals/run.py`), and prepare public GitHub repo + Render deployment.

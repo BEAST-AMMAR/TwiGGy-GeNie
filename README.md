@@ -38,7 +38,7 @@ Configure your MCP client with:
 Exact 8 MCP tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
 
 ## Environment Variables
-Copy `.env.example` to `.env` and fill in values when deploying to Neon Postgres + Render + Gemini/Groq. No secrets are required to run locally — the app falls back cleanly to local SQLite and a Hinglish-aware deterministic agent when API keys are omitted.
+Copy `.env.example` to `.env` and fill in values for **Supabase Postgres** + **Gemini/Groq** (and optional OpenWeather). No secrets are required to run locally — the app falls back cleanly to local SQLite and a Hinglish-aware deterministic agent when API keys are omitted. Note: Supabase hosts the Postgres database; the Python FastAPI + `/mcp` + React SPA container deploys on Render (or any Docker host).
 
 ## Feature Status (All Tiers Built)
 | ID | Feature | Tier | Status |
@@ -53,7 +53,7 @@ Copy `.env.example` to `.env` and fill in values when deploying to Neon Postgres
 | G2 | "Your usual?" reorder suggestions from past orders | T1 | Built & tested |
 | G3 | Live order tracking over SSE | T1 | Built & tested |
 | B1 | Hinglish understanding (incl. Devanagari font Mukta) | T1 | Built & tested |
-| B2 | Voice input & read-aloud (Web Speech API) | T1 | Built |
+| B2 | Voice Mode: `MediaRecorder` → Gemini transcription (`POST /api/voice/transcribe`, works in Brave/Firefox/Chrome/Safari) + auto-speak replies | T1 | Built & tested |
 | X1 | Kitchen-slip Safety Receipt on every preview | T1 | Built & tested |
 | X2 | Smart Relax (soft filters only, never diet/allergen) | T1 | Built & tested |
 | B3 | Group order rooms with per-member safety & cross-contamination warnings | T2 | Built & tested |

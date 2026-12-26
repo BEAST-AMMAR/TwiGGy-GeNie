@@ -8,11 +8,12 @@ from collections.abc import AsyncIterable
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi import APIRouter, Depends, File, Header, Query, Request, UploadFile
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from sqlalchemy.orm import Session
 
 from app.agent.engine import get_chat_history, run_chat_turn_stream
+from app.agent.voice import MAX_AUDIO_BYTES, transcribe_audio
 from app.api.schemas import (
     CartItemRequest,
     ChatRequest,
@@ -309,6 +310,17 @@ async def chat_stream(
 @router.get("/api/chat/{session_id}/messages", tags=["agent"])
 def chat_messages(session_id: str, user_id: CurrentUserDep, db: DBDep) -> dict[str, Any]:
     return {"messages": get_chat_history(db, user_id, session_id)}
+
+
+@router.post("/api/voice/transcribe", tags=["agent"])
+async def voice_transcribe(
+    user_id: CurrentUserDep,
+    audio: Annotated[UploadFile, File()],
+) -> dict[str, str]:
+    """Transcribe recorded voice clip (English/Hinglish) via Gemini — works in Brave, Firefox, Chrome, Safari."""
+    rate_limiter.check(f"voice:{user_id}", get_settings().rate_limit_chat_per_min)
+    data = await audio.read(MAX_AUDIO_BYTES + 1)
+    return await transcribe_audio(data, audio.content_type)
 
 
 # ---------------------------------------------------------------------------

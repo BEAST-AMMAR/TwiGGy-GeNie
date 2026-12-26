@@ -229,3 +229,41 @@ def test_mcp_mount_rejects_unauth_and_exposes_8_tools(client: TestClient) -> Non
     ]
     for name in expected_tools:
         assert name in raw, f"Missing tool {name} in MCP tools/list: {raw[:400]}"
+
+
+def test_supabase_url_normalization_and_voice_endpoint(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.config import get_settings
+    from app.db.session import normalize_database_url
+
+    assert (
+        normalize_database_url("postgres://u:p@aws-0-ap-south-1.pooler.supabase.com:6543/postgres")
+        == "postgresql+psycopg://u:p@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?sslmode=require"
+    )
+    assert (
+        normalize_database_url("postgresql://u:p@db.xyz.supabase.co:5432/postgres?sslmode=verify-full")
+        == "postgresql+psycopg://u:p@db.xyz.supabase.co:5432/postgres?sslmode=verify-full"
+    )
+
+    # Voice endpoint rejects unauthenticated requests
+    unauth = client.post("/api/voice/transcribe", files={"audio": ("clip.webm", b"abc123", "audio/webm")})
+    assert unauth.status_code == 401
+
+    headers = _eval_headers(client, diet="veg", allergens=[], city="Bengaluru", budget=500)
+    # Empty audio rejected
+    empty = client.post("/api/voice/transcribe", headers=headers, files={"audio": ("clip.webm", b"", "audio/webm")})
+    assert empty.status_code == 422
+
+    # Missing GEMINI_API_KEY returns honest 503 VOICE_PROVIDER_NOT_CONFIGURED (triggers UI fallback cleanly)
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    get_settings.cache_clear()
+    try:
+        res = client.post(
+            "/api/voice/transcribe",
+            headers=headers,
+            files={"audio": ("clip.webm", b"fake-audio-bytes", "audio/webm")},
+        )
+        assert res.status_code == 503
+        assert res.json()["error"]["code"] == "VOICE_PROVIDER_NOT_CONFIGURED"
+    finally:
+        get_settings.cache_clear()
+

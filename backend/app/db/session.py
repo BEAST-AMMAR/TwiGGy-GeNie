@@ -1,4 +1,4 @@
-"""Database engine & session lifecycle (Neon pooler-aware + SQLite portable)."""
+"""Database engine & session lifecycle (Supabase Postgres pooler-aware + SQLite portable)."""
 
 from __future__ import annotations
 
@@ -16,8 +16,22 @@ _engine: Engine | None = None
 _session_factory: sessionmaker[Session] | None = None
 
 
+def normalize_database_url(database_url: str) -> str:
+    """Normalize Postgres URLs copied from Supabase into SQLAlchemy psycopg v3 format."""
+    url = database_url.strip()
+    if url.startswith("postgres://"):
+        url = "postgresql+psycopg://" + url[len("postgres://") :]
+    elif url.startswith("postgresql://"):
+        url = "postgresql+psycopg://" + url[len("postgresql://") :]
+    if ("supabase.co" in url or "supabase.com" in url) and "sslmode=" not in url:
+        sep = "&" if "?" in url else "?"
+        url = f"{url}{sep}sslmode=require"
+    return url
+
+
 def build_engine(database_url: str) -> Engine:
-    """Create a tuned SQLAlchemy engine following RELIABILITY.md D1/D2."""
+    """Create a tuned SQLAlchemy engine following RELIABILITY.md D1/D2 (Supabase PgBouncer safe)."""
+    database_url = normalize_database_url(database_url)
     if database_url.startswith("sqlite"):
         kwargs: dict = {"connect_args": {"check_same_thread": False}}
         if database_url in {"sqlite://", "sqlite:///:memory:"}:

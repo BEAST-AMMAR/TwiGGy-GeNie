@@ -1,4 +1,4 @@
-"""Alembic env.py — uses DATABASE_URL_UNPOOLED (direct Neon URL) when set."""
+"""Alembic env.py — uses DATABASE_URL_UNPOOLED (Supabase Direct/Session URL, port 5432) when set."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from sqlalchemy import engine_from_config, pool
 
 from app.config import get_settings
 from app.db.models import Base
+from app.db.session import normalize_database_url
 
 config = context.config
 if config.config_file_name is not None:
@@ -19,8 +20,8 @@ target_metadata = Base.metadata
 
 def _migration_url() -> str:
     settings = get_settings()
-    # Direct/unpooled URL is required for Alembic on Neon (PgBouncer trap).
-    return settings.database_url_unpooled or settings.database_url
+    # Direct/Session URL (port 5432) is required for Alembic on Supabase (PgBouncer trap).
+    return normalize_database_url(settings.database_url_unpooled or settings.database_url)
 
 
 def run_migrations_offline() -> None:

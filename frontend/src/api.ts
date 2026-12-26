@@ -194,6 +194,24 @@ export const api = {
 
   runRedTeam: () => request<RedTeamReport>("/api/lab/red-team", { method: "POST" }, false),
   getEvalLatest: () => request<EvalReport>("/api/eval/latest", {}, false),
+
+  transcribeVoice: async (audioBlob: Blob): Promise<{ transcript: string; provider: string; model: string }> => {
+    const token = getStoredToken();
+    const form = new FormData();
+    const ext = audioBlob.type.includes("mp4") ? "mp4" : audioBlob.type.includes("ogg") ? "ogg" : "webm";
+    form.append("audio", audioBlob, `voice.${ext}`);
+    const resp = await fetch("/api/voice/transcribe", {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: form,
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      const err = data?.error ?? {};
+      throw new ApiError(err.code || "HTTP_ERROR", err.message || resp.statusText, resp.status);
+    }
+    return data as { transcript: string; provider: string; model: string };
+  },
 };
 
 export interface ChatStreamCallbacks {

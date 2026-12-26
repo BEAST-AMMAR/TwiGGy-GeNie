@@ -126,3 +126,26 @@
 
 ### Step 11: Final Checks, Secret Scan & Git Commit
 - Ran `ruff check`, `pytest` (32/32 passing), `evals/run.py` (50/50, 0 violations), `npm run build` (0 errors), secret scan, and committed everything cleanly on `main`.
+
+---
+
+## Entry 12 — Voice Mode Upgrade & Supabase Switch (26 Dec 2026)
+
+### Why Voice Was Failing
+- User browser in screenshots is **Brave**, which blocks Google's cloud speech recognition endpoint used by `webkitSpeechRecognition` by default.
+- Previous implementation only populated the input box on manual click and had no auto-send or auto-speak Voice Mode loop.
+
+### What We Built to Fix Voice
+- **Backend (`backend/app/agent/voice.py` + `POST /api/voice/transcribe`):** Accepts up to 4 MB short voice clips (`multipart/form-data`), verifies Bearer auth + rate limits, and transcribes English/Hindi/Hinglish speech using **Gemini** inline audio (`gemini-2.5-flash`). Returns honest `503 VOICE_PROVIDER_NOT_CONFIGURED` when `GEMINI_API_KEY` is missing so the UI falls back cleanly.
+- **Frontend (`frontend/src/components/GenieChat.tsx` + `frontend/src/api.ts`):**
+  - Uses **`MediaRecorder`** locally first → uploads clip to `/api/voice/transcribe` (works in **Brave, Firefox, Chrome, Edge, Safari, mobile**!).
+  - Live recording timer + `"Stop & Transcribe"` banner + `"Transcribing..."` pill.
+  - **`Voice Mode: ON/OFF`** toggle: when ON, voice transcripts auto-send and Genie replies are automatically spoken aloud (picking best `en-IN` / `en` voice), with a `"Stop Audio"` button.
+  - Clear, actionable error messages when Brave blocks fallback speech without `GEMINI_API_KEY` or when mic permission is denied.
+- **Increased FastAPI `max_body_size`** from 1 MiB to 5 MiB to support short audio uploads while still protecting against oversized payloads. Added explicit `python-multipart>=0.0.20` dependency to `backend/pyproject.toml`.
+
+### Why Supabase Postgres Works Cleanly
+- Official Round 2 brief explicitly lists **`Postgres (Neon, Supabase)`**.
+- Supabase hosts the **Postgres database** (free tier pauses after **7 days** of inactivity — much friendlier than Neon's 5 minutes!). The Python FastAPI + `/mcp` + React SPA container stays hosted on Render (or any Docker host).
+- Added **`normalize_database_url()`** in `backend/app/db/session.py`: auto-converts `postgres://` or `postgresql://` URLs copied from Supabase Dashboard to `postgresql+psycopg://` and automatically appends `sslmode=require` on `*.supabase.co` / `*.supabase.com` hosts while preserving `prepare_threshold=None` for Supabase PgBouncer Transaction Pooler (port `6543`).
+- Updated `backend/app/config.py`, `backend/migrations/env.py`, `.env.example`, `render.yaml`, `ARCHITECTURE.md`, and `README.md`.

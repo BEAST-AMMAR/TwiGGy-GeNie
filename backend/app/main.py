@@ -59,7 +59,7 @@ def create_app(*, database_url: str | None = None, auto_seed: bool = True) -> Fa
     app = FastAPI(
         title="Twiggy Genie API",
         version="1.0.0",
-        max_body_size=1_048_576,  # 1 MiB body cap (RELIABILITY L3)
+        max_body_size=5 * 1024 * 1024,  # 5 MiB cap (allows short voice clips + JSON requests)
         lifespan=lifespan,
     )
 

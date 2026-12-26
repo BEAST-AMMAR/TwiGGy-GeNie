@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     environment: Literal["development", "test", "production"] = "development"
     port: int = Field(default=8000, ge=1, le=65535)
 
-    # Database — runtime uses pooled (-pooler) Neon URL; migrations use unpooled.
+    # Database — runtime uses Supabase Transaction Pooler (port 6543); migrations use Direct/Session (port 5432).
     database_url: str = "sqlite:///./twiggy_genie_local.db"
     database_url_unpooled: str | None = None
 
@@ -73,7 +73,7 @@ class Settings(BaseSettings):
 
     @property
     def is_postgres(self) -> bool:
-        return self.database_url.startswith(("postgresql://", "postgresql+psycopg://"))
+        return self.database_url.startswith(("postgres://", "postgresql://", "postgresql+psycopg://"))
 
 
 @lru_cache(maxsize=1)
