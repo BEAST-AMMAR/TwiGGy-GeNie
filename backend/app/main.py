@@ -40,18 +40,23 @@ def create_app(*, database_url: str | None = None, auto_seed: bool = True) -> Fa
         url = database_url or settings.database_url
         create_tables = url.startswith("sqlite") or settings.environment == "development"
         init_db(url, create_tables=create_tables)
-        with session_scope() as db:
-            rest_count = db.scalar(select(func.count(Restaurant.id))) or 0
-            if auto_seed and rest_count == 0:
-                r_cnt, d_cnt = seed_database(db)
-                logger.info("seeded catalog restaurants=%d dishes=%d", r_cnt, d_cnt)
-            else:
-                catalog_cache.load_from_db(db)
-                logger.info(
-                    "loaded catalog cache restaurants=%d dishes=%d",
-                    len(catalog_cache.restaurants),
-                    len(catalog_cache.dishes),
-                )
+        try:
+            with session_scope() as db:
+                rest_count = db.scalar(select(func.count(Restaurant.id))) or 0
+                if auto_seed and rest_count == 0:
+                    r_cnt, d_cnt = seed_database(db)
+                    logger.info("seeded catalog restaurants=%d dishes=%d", r_cnt, d_cnt)
+                else:
+                    catalog_cache.load_from_db(db)
+                    logger.info(
+                        "loaded catalog cache restaurants=%d dishes=%d",
+                        len(catalog_cache.restaurants),
+                        len(catalog_cache.dishes),
+                    )
+        except Exception as exc:
+            # Keep /health alive even if a serverless cold start cannot reach the DB yet;
+            # services._ensure_catalog(db) retries loading on the first DB-backed request.
+            logger.warning("startup_catalog_load_deferred err=%s", type(exc).__name__)
         # Enter MCP session manager lifespan when mounted in FastAPI.
         async with mcp_server.session_manager.run():
             yield
