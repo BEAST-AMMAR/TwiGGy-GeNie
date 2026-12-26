@@ -4,19 +4,37 @@ from __future__ import annotations
 
 import base64
 import hashlib
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.db.seed import catalog_cache
-from app.domain.constants import KNOWN_INJECTED_RESTAURANT_IDS
+from app.domain.constants import IST, KNOWN_INJECTED_RESTAURANT_IDS
 from app.domain.rate_limit import rate_limiter
 from app.main import create_app
 
+MIDDAY_IST = datetime(2026, 12, 26, 12, 30, tzinfo=IST)
+
 
 @pytest.fixture()
-def client(tmp_path: Path):
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import app.domain.group_order as go_mod
+    import app.domain.services as svc_mod
+    from app.domain.rules import is_open_now as real_is_open_now
+
+    # Pin clock to midday IST so tests pass 24/7 (at 02:00-10:00 IST every dataset kitchen is closed).
+    def _noon_open_now(*, is_open_flag: bool, open_hours: str, now_ist=None):
+        return real_is_open_now(
+            is_open_flag=is_open_flag,
+            open_hours=open_hours,
+            now_ist=now_ist or MIDDAY_IST,
+        )
+
+    monkeypatch.setattr(svc_mod, "is_open_now", _noon_open_now)
+    monkeypatch.setattr(go_mod, "is_open_now", _noon_open_now)
+
     rate_limiter.reset()
     db_file = tmp_path / "test_twiggy.db"
     app = create_app(database_url=f"sqlite:///{db_file.as_posix()}", auto_seed=True)
@@ -267,4 +285,16 @@ def test_supabase_url_normalization_and_voice_endpoint(client: TestClient, monke
         assert res.json()["error"]["code"] == "VOICE_PROVIDER_NOT_CONFIGURED"
     finally:
         get_settings.cache_clear()
+
+
+def test_meta_endpoint_returns_states_and_allergens(client: TestClient) -> None:
+    resp = client.get("/api/meta")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["stats"]["restaurants"] == 120
+    assert data["stats"]["dishes"] == 3000
+    assert len(data["states"]) >= 20
+    assert len(data["allergens"]["dataset_enforced"]) == 7
+    assert len(data["allergens"]["extended_advisory"]) >= 10
+    assert set(data["active_cities"]) == {"Bengaluru", "Chennai", "Delhi", "Hyderabad", "Mumbai", "Pune"}
 

@@ -1,4 +1,5 @@
 import type {
+  AppMeta,
   Cart,
   Dish,
   EvalReport,
@@ -61,6 +62,7 @@ async function request<T>(path: string, init: RequestInit = {}, auth = true): Pr
 
 export const api = {
   health: () => request<{ status: string }>("/health", {}, false),
+  getMeta: () => request<AppMeta>("/api/meta", {}, false),
 
   createEvalToken: (payload: { diet: string; allergens: string[]; city: string; budget: number }) =>
     request<{ token: string; user_id: string; profile: Profile }>(

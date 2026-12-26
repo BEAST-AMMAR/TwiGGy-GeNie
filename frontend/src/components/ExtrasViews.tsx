@@ -9,6 +9,7 @@ import {
 } from "@phosphor-icons/react";
 import { api } from "../api";
 import type {
+  AppMeta,
   Dish,
   EvalReport,
   GroupOrderState,
@@ -17,9 +18,15 @@ import type {
   RestaurantSummary,
   SmartRelaxHint,
 } from "../types";
+import {
+  AllergenPicker,
+  BudgetPicker,
+  DietPicker,
+  IndianLocationPicker,
+  findStateAndCityForHub,
+} from "./LocationAndAllergens";
 
-const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
-const CUISINES = ["", "South Indian", "North Indian", "Chinese", "Biryani", "Desserts", "Street Food", "Healthy", "Seafood"];
+const FALLBACK_CUISINES = ["", "South Indian", "North Indian", "Chinese", "Biryani", "Desserts", "Street Food", "Healthy", "Seafood"];
 const DIETS = ["veg", "jain", "eggetarian", "nonveg"] as const;
 const ALLERGENS = ["dairy", "gluten", "soy", "peanut", "tree_nut", "egg", "shellfish"];
 
@@ -57,7 +64,10 @@ export function BrowseView({
     }
   };
 
+  const [cuisines, setCuisines] = useState<string[]>(FALLBACK_CUISINES);
+
   useEffect(() => {
+    api.getMeta().then((m) => setCuisines(["", ...m.cuisines])).catch(() => {});
     void loadRestaurants();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -137,7 +147,7 @@ export function BrowseView({
             onChange={(e) => setQuery(e.target.value)}
           />
           <select className="select" style={{ maxWidth: 180 }} value={cuisine} onChange={(e) => setCuisine(e.target.value)}>
-            {CUISINES.map((c) => <option key={c || "all"} value={c}>{c || "All cuisines"}</option>)}
+            {cuisines.map((c) => <option key={c || "all"} value={c}>{c || "All cuisines"}</option>)}
           </select>
           <input
             className="input"
@@ -616,21 +626,58 @@ export function ProfileView({
   onUpdated: (p: Profile) => void;
   onLogout: () => void;
 }) {
-  const [city, setCity] = useState(profile.city);
+  const [meta, setMeta] = useState<AppMeta | null>(null);
+  const [stateName, setStateName] = useState("Karnataka");
+  const [cityName, setCityName] = useState(profile.city);
+  const [areaName, setAreaName] = useState("");
+  const [streetAddress, setStreetAddress] = useState(profile.address);
+  const [hubCity, setHubCity] = useState(profile.city);
+  const [formattedAddress, setFormattedAddress] = useState(profile.address);
   const [diet, setDiet] = useState(profile.diet);
   const [allergens, setAllergens] = useState(profile.allergens);
-  const [budget, setBudget] = useState(profile.budget);
-  const [address, setAddress] = useState(profile.address);
+  const [advisoryAllergens, setAdvisoryAllergens] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("twiggy_advisory_allergens") || "[]") as string[];
+    } catch {
+      return [];
+    }
+  });
+  const [budgetStr, setBudgetStr] = useState(profile.budget >= 50000 ? "" : String(profile.budget));
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.getMeta()
+      .then((m) => {
+        setMeta(m);
+        const match = findStateAndCityForHub(m.states, profile.city);
+        setStateName(match.stateName);
+        setCityName(match.cityEntry?.name ?? profile.city);
+        setAreaName(match.cityEntry?.areas[0] ?? "");
+      })
+      .catch(() => {});
+  }, [profile.city]);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaved(false);
     setError(null);
     try {
-      const updated = await api.updateProfile({ city, diet, allergens, budget, address });
+      const apiBudget = budgetStr.trim() ? Math.round(Number(budgetStr)) : 50000;
+      const finalAddress = formattedAddress.trim() || `${areaName}, ${cityName}, ${stateName}`;
+      const updated = await api.updateProfile({
+        city: hubCity,
+        diet,
+        allergens,
+        budget: apiBudget,
+        address: finalAddress,
+      });
+      try {
+        localStorage.setItem("twiggy_advisory_allergens", JSON.stringify(advisoryAllergens));
+      } catch {
+        // ignore storage failure
+      }
       onUpdated(updated);
       setSaved(true);
     } catch (err) {
@@ -642,7 +689,7 @@ export function ProfileView({
     {
       mcpServers: {
         "twiggy-genie": {
-          url: `${window.location.origin}/mcp`,
+          url: `${window.location.origin}/mcp/`,
           headers: { Authorization: "Bearer <YOUR_TOKEN_FROM_POST_/api/eval/token>" },
         },
       },
@@ -653,54 +700,50 @@ export function ProfileView({
 
   return (
     <div className="grid-2">
-      <form className="card stack" onSubmit={save}>
-        <h2 style={{ fontSize: 22 }}>Profile &amp; Safety Limits</h2>
-        <div className="grid-2">
-          <label className="stack" style={{ gap: 4 }}>
-            <span className="mono muted" style={{ fontSize: 11 }}>CITY</span>
-            <select className="select" value={city} onChange={(e) => setCity(e.target.value)}>
-              {CITIES.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-          </label>
-          <label className="stack" style={{ gap: 4 }}>
-            <span className="mono muted" style={{ fontSize: 11 }}>DIET</span>
-            <select className="select" value={diet} onChange={(e) => setDiet(e.target.value as Profile["diet"])}>
-              {DIETS.map((d) => <option key={d} value={d}>{d}</option>)}
-            </select>
-          </label>
+      <form className="card stack" onSubmit={save} style={{ gap: 14 }}>
+        <div>
+          <h2 style={{ fontSize: 22, marginBottom: 4 }}>Profile &amp; Safety Limits</h2>
+          <p className="muted" style={{ margin: 0 }}>Chat cannot change your delivery address — edit it only here.</p>
         </div>
 
-        <label className="stack" style={{ gap: 4 }}>
-          <span className="mono muted" style={{ fontSize: 11 }}>DELIVERY ADDRESS (CHAT CANNOT CHANGE THIS)</span>
-          <input className="input" value={address} onChange={(e) => setAddress(e.target.value)} />
-        </label>
-
-        <div className="stack" style={{ gap: 6 }}>
-          <span className="mono muted" style={{ fontSize: 11 }}>ALLERGENS</span>
-          <div className="row">
-            {ALLERGENS.map((a) => (
-              <button
-                type="button"
-                key={a}
-                className={`btn btn-sm ${allergens.includes(a) ? "btn-danger" : ""}`}
-                onClick={() => setAllergens((prev) => prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a])}
-              >
-                {a.replace("_", " ")}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <label className="stack" style={{ gap: 4 }}>
-          <span className="mono muted" style={{ fontSize: 11 }}>DEFAULT BUDGET (RS)</span>
-          <input className="input" type="number" min={50} max={50000} value={budget} onChange={(e) => setBudget(Number(e.target.value))} />
-        </label>
+        {meta ? (
+          <>
+            <IndianLocationPicker
+              meta={meta}
+              stateName={stateName}
+              cityName={cityName}
+              areaName={areaName}
+              streetAddress={streetAddress}
+              onChange={(next) => {
+                setStateName(next.stateName);
+                setCityName(next.cityName);
+                setAreaName(next.areaName);
+                setStreetAddress(next.streetAddress);
+                setHubCity(next.hubCity);
+                setFormattedAddress(next.formattedAddress);
+              }}
+            />
+            <DietPicker meta={meta} value={diet} onChange={setDiet} />
+            <AllergenPicker
+              meta={meta}
+              selected={allergens}
+              advisoryNotes={advisoryAllergens}
+              onChange={(can, adv) => {
+                setAllergens(can);
+                setAdvisoryAllergens(adv);
+              }}
+            />
+            <BudgetPicker presets={meta.budget_presets} value={budgetStr} onChange={setBudgetStr} />
+          </>
+        ) : (
+          <div className="muted">Loading locations &amp; allergen catalog...</div>
+        )}
 
         {error && <div className="error-banner"><WarningCircle size={14} weight="bold" /> {error}</div>}
         {saved && <div className="pill pill-leaf"><CheckCircle size={12} weight="bold" /> Profile saved</div>}
 
         <div className="row" style={{ justifyContent: "space-between", marginTop: 6 }}>
-          <button type="submit" className="btn btn-leaf">Save Profile</button>
+          <button type="submit" className="btn btn-leaf" disabled={!meta}>Save Profile</button>
           <button type="button" className="btn btn-danger" onClick={onLogout}>Log out</button>
         </div>
       </form>

@@ -28,8 +28,10 @@ from app.api.schemas import (
     SignupRequest,
 )
 from app.config import REPO_ROOT, get_settings
+from app.db.seed import catalog_cache
 from app.db.session import get_db, session_scope
-from app.domain import group_order, red_team, services, weather
+from app.domain import group_order, locations, red_team, services, weather
+from app.domain.constants import KNOWN_CUISINES
 from app.domain.exceptions import DomainError
 from app.domain.rate_limit import rate_limiter
 
@@ -78,6 +80,30 @@ CurrentUserDep = Annotated[str, Depends(get_current_user_id)]
 @router.get("/health", tags=["system"])
 def health() -> dict[str, str]:
     return {"status": "ok", "service": "twiggy-genie"}
+
+
+@router.get("/api/meta", tags=["system"])
+def app_metadata(db: DBDep) -> dict[str, Any]:
+    """Dynamic app metadata served from backend so frontend avoids hardcoded lists."""
+    services._ensure_catalog(db)
+    return {
+        "active_cities": list(locations.ACTIVE_DELIVERY_CITIES),
+        "states": locations.INDIAN_STATES,
+        "allergens": locations.COMMON_ALLERGENS_CATALOG,
+        "diets": [
+            {"key": "veg", "label": "Vegetarian", "desc": "No meat, fish, or egg"},
+            {"key": "jain", "label": "Jain", "desc": "Strict Jain-friendly vegetarian dishes"},
+            {"key": "eggetarian", "label": "Eggetarian", "desc": "Vegetarian plus egg dishes"},
+            {"key": "nonveg", "label": "Non-Veg", "desc": "All dishes (allergens still blocked)"},
+        ],
+        "cuisines": list(KNOWN_CUISINES),
+        "stats": {
+            "restaurants": len(catalog_cache.restaurants),
+            "dishes": len(catalog_cache.dishes),
+            "cities": len(locations.ACTIVE_DELIVERY_CITIES),
+        },
+        "budget_presets": [250, 400, 600, 1000, 1500, 2000],
+    }
 
 
 # ---------------------------------------------------------------------------

@@ -214,3 +214,30 @@ export interface EvalReport {
   };
   suites?: Record<string, EvalSuiteReport>;
 }
+
+export interface CityEntry {
+  name: string;
+  active: boolean;
+  hub_city?: string;
+  areas: string[];
+}
+
+export interface StateEntry {
+  state: string;
+  lat: number;
+  lng: number;
+  cities: CityEntry[];
+}
+
+export interface AppMeta {
+  active_cities: string[];
+  states: StateEntry[];
+  allergens: {
+    dataset_enforced: Array<{ key: string; label: string; hint: string }>;
+    extended_advisory: Array<{ key: string; label: string; maps_to: string | null }>;
+  };
+  diets: Array<{ key: Profile["diet"]; label: string; desc: string }>;
+  cuisines: string[];
+  stats: { restaurants: number; dishes: number; cities: number };
+  budget_presets: number[];
+}
