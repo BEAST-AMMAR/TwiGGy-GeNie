@@ -38,9 +38,9 @@ class Settings(BaseSettings):
 
     # LLM providers (optional locally — deterministic fallback works without keys)
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     groq_api_key: str = ""
-    groq_model: str = "llama-3.3-70b-versatile"
+    groq_model: str = "qwen/qwen3.8-27b"
     llm_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
 
     # Optional weather API (T2/B4)

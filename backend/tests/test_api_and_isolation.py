@@ -253,8 +253,9 @@ def test_supabase_url_normalization_and_voice_endpoint(client: TestClient, monke
     empty = client.post("/api/voice/transcribe", headers=headers, files={"audio": ("clip.webm", b"", "audio/webm")})
     assert empty.status_code == 422
 
-    # Missing GEMINI_API_KEY returns honest 503 VOICE_PROVIDER_NOT_CONFIGURED (triggers UI fallback cleanly)
+    # Missing both GEMINI_API_KEY and GROQ_API_KEY returns honest 503 VOICE_PROVIDER_NOT_CONFIGURED
     monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("GROQ_API_KEY", "")
     get_settings.cache_clear()
     try:
         res = client.post(

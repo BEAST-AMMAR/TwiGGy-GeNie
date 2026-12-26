@@ -666,6 +666,7 @@ async def run_chat_turn_stream(
                 {
                     "role": "assistant",
                     "content": current.text,
+                    "raw_parts": current.raw_parts if current.provider == "gemini" else [],
                     "tool_calls": [
                         {"id": tc.id, "name": tc.name, "arguments": tc.arguments}
                         for tc in current.tool_calls

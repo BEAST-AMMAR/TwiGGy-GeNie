@@ -14,8 +14,12 @@ logger = logging.getLogger("twiggy.llm")
 
 # Published indicative per-1M token pricing (USD) for cost accounting (AGENT_DESIGN.md).
 MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
+    "gemini-3.5-flash-lite": (0.10, 0.40),
+    "gemini-3.5-flash": (0.30, 2.50),
     "gemini-2.5-flash": (0.30, 2.50),
-    "gemini-2.5-pro": (1.25, 10.00),
+    "qwen/qwen3.8-27b": (0.20, 0.60),
+    "openai/gpt-oss-120b": (0.15, 0.60),
+    "openai/gpt-oss-20b": (0.075, 0.30),
     "llama-3.3-70b-versatile": (0.59, 0.79),
 }
 
@@ -38,6 +42,7 @@ class LLMResponse:
     model: str
     text: str = ""
     tool_calls: list[ToolCallRequest] = field(default_factory=list)
+    raw_parts: list[dict[str, Any]] = field(default_factory=list)
     input_tokens: int = 0
     output_tokens: int = 0
 
@@ -142,6 +147,9 @@ class GeminiProvider:
                         }
                     }
                 )
+            elif m["role"] == "assistant" and m.get("raw_parts"):
+                # Preserve Gemini 3.x thoughtSignature verbatim across multi-turn tool calls!
+                parts.extend(m["raw_parts"])
             elif m["role"] == "assistant" and m.get("tool_calls"):
                 if m.get("content"):
                     parts.append({"text": m["content"]})
@@ -186,6 +194,7 @@ class GeminiProvider:
             model=self.model,
             text="\n".join(text_parts).strip(),
             tool_calls=calls,
+            raw_parts=parts,
             input_tokens=int(usage.get("promptTokenCount", 0)),
             output_tokens=int(usage.get("candidatesTokenCount", 0)),
         )

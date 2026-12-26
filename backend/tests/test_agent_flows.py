@@ -18,12 +18,21 @@ NOON_IST = datetime(2026, 12, 26, 12, 30, tzinfo=IST)
 
 
 @pytest.fixture()
-def setup_db(tmp_path: Path):
+def setup_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from app.config import get_settings
+
+    # Keep unit tests deterministic & offline even when real keys live in .env
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("GROQ_API_KEY", "")
+    get_settings.cache_clear()
     db_file = tmp_path / "test_agent.db"
     init_db(f"sqlite:///{db_file.as_posix()}", create_tables=True)
     with session_scope() as db:
         seed_database(db)
-    yield
+    try:
+        yield
+    finally:
+        get_settings.cache_clear()
 
 
 def _collect(user_id: str, msg: str, session_id: str | None = None) -> tuple[str, list[dict]]:
