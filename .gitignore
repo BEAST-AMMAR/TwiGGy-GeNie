@@ -37,7 +37,10 @@ inspector-*.json
 supabase-schema-*.svg
 backend/evals/results/
 
-# Internal dev-stage notes (kept locally, excluded from public repo)
+# Internal dev-stage notes (kept locally inside docs/, excluded from public repo)
+docs/MEMORY.md
+docs/PROJECT_DIARY.md
+docs/FAILURES.md
 MEMORY.md
 PROJECT_DIARY.md
 FAILURES.md

@@ -17,6 +17,9 @@ frontend/dist
 *.log
 *.svg
 inspector-*.json
+docs/MEMORY.md
+docs/PROJECT_DIARY.md
+docs/FAILURES.md
 MEMORY.md
 PROJECT_DIARY.md
 FAILURES.md
