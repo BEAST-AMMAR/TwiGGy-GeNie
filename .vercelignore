@@ -1,0 +1,12 @@
+backend/.venv
+backend/.pytest_cache
+backend/.ruff_cache
+backend/__pycache__
+backend/**/__pycache__
+backend/*.db
+backend/tests
+frontend/node_modules
+twiggy-genie-docs
+.env
+.env.*
+.git
