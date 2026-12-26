@@ -113,10 +113,14 @@
 - [x] Step 11: Final Ruff check, secret scan, `README.md`, `ARCHITECTURE.md`, and initial git commit on `main`
 
 ## 8. Updates Applied (26 Dec 2026)
-- **Voice Mode upgraded (`B2`):** Added `POST /api/voice/transcribe` (Gemini inline audio, max 4 MB, rate-limited, returns `503 VOICE_PROVIDER_NOT_CONFIGURED` if key unset) + `MediaRecorder` recording, timer, auto-send/auto-speak `Voice Mode: ON/OFF` toggle, and Brave-aware fallback error handling.
-- **Database switched to Supabase Postgres:** Added `normalize_database_url()` (`postgres://` / `postgresql://` → `postgresql+psycopg://`, auto `sslmode=require` on Supabase hosts, `prepare_threshold=None` for Transaction Pooler port `6543`). Direct/Session port `5432` used for Alembic (`DATABASE_URL_UNPOOLED`). Render stays the Docker host for FastAPI + `/mcp` + built React SPA.
-- **Official Round 2 Rubric Confirmed from Screenshots:** Deadline **Sun 27 Dec 2026, 11:59 PM IST**; 50% live project + 50% 20-min AI walkthrough; 100 base pts + 30 bonus; hidden test runs 15 ordering tasks against `/mcp`.
+- **Live Full-Stack Vercel Production Verified:** **`https://twiggy-genniee.vercel.app`** (`prj_89DE4VoHfLZd8vBFi7jlw4LoR42G`) running React 19 UI + Python FastAPI (`api/index.py`) + `/mcp/` (`mcp==2.4.1`) + **Supabase Postgres 17.12 IPv4 Transaction Pooler (`aws-1-eu-west-1.pooler.supabase.com:6543`)**!
+- **All 8 Live Endpoints Passed:** `/health` (200), `/api/eval/token` (200), `/api/restaurants` (200), `/api/auth/signup` + `PUT /api/profile` (200), `/api/lab/red-team` (8/8, 0 failed), `/mcp/` unauth (401), `/mcp/` Bearer auth (200, 8/8 exact tools), `/api/eval/latest` (200).
+- **Voice Mode upgraded (`B2`):** `POST /api/voice/transcribe` (Gemini `gemini-3.5-flash-lite` audio primary → Groq `whisper-large-v3-turbo` fallback) + `MediaRecorder` + `Voice Mode: ON/OFF` auto-send/auto-speak toggle.
+- **LLM models upgraded & verified live:** Primary **`gemini-3.5-flash-lite`** (with `thoughtSignature` preservation fix!) + fallback **`qwen/qwen3.8-27b`**.
+- **GitHub synced:** `https://github.com/BEAST-AMMAR/TwiGGy-GeNie` (`main`).
 
-## 9. Next Step (Waiting on User's `.env` Keys)
-1. User creates `.env` (from `.env.example`) with Supabase `DATABASE_URL` (6543), `DATABASE_URL_UNPOOLED` (5432), `SECRET_KEY`, `GEMINI_API_KEY`, and optional `GROQ_API_KEY` / `OPENWEATHER_API_KEY`.
-2. Run Alembic migration / schema create + seed against Supabase, verify live app + Voice Mode in browser, run real Gemini/Groq evals (`backend/evals/run.py`), and prepare public GitHub repo + Render deployment.
+## 9. Remaining Before Submission (Sun 27 Dec, 11:59 PM IST)
+1. Optional: Run real Gemini/Groq eval benchmark (`backend/evals/run.py`) to add live LLM numbers alongside the verified 50/50 deterministic rules report.
+2. Double-check `https://twiggy-genniee.vercel.app` in an incognito window & phone browser, and test `/mcp/` in MCP Inspector or Claude Desktop.
+3. Submit on AccioJob portal using the 3-line summary in `README.md` (<= 600 chars).
+4. After the hackathon, rotate the pasted Gemini, Groq, OpenWeather, and Supabase credentials.

@@ -2,6 +2,12 @@
 
 Order food from any MCP assistant (Claude Desktop, Cursor, MCP Inspector) or from **Genie**, our safety-verified web agent.
 
+## Live Links
+- **Web App:** https://twiggy-genniee.vercel.app
+- **MCP Endpoint (Streamable HTTP + Bearer auth):** `https://twiggy-genniee.vercel.app/mcp/`
+- **Health Check:** https://twiggy-genniee.vercel.app/health
+- **GitHub Repo:** https://github.com/BEAST-AMMAR/TwiGGy-GeNie
+
 ## Quick Start (Local Development)
 
 ### Option A — Local Python 3.12 (`uv`) + Frontend (`npm`)
