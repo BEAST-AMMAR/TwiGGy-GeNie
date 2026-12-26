@@ -15,7 +15,6 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY backend/app ./app
 COPY backend/migrations ./migrations
 COPY backend/alembic.ini backend/seed_cli.py ./
-RUN uv sync --frozen --no-dev
 
 # ---- Stage 3: Minimal non-root runtime image ----
 FROM python:3.12-slim AS runtime
