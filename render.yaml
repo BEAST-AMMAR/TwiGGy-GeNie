@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        sync: false  # Paste Neon pooled (-pooler) connection string
+      - key: DATABASE_URL_UNPOOLED
+        sync: false  # Paste Neon direct/unpooled connection string for Alembic
+      - key: SECRET_KEY
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: ALLOWED_HOSTS
+        sync: false  # e.g. twiggy-genie.onrender.com
+      - key: PUBLIC_BASE_URL
+        sync: false  # e.g. https://twiggy-genie.onrender.com
+      - key: CORS_ORIGINS
+        sync: false  # e.g. https://twiggy-genie.onrender.com
+      - key: MCP_OAUTH_ENABLED
+        value: "true"
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: OPENWEATHER_API_KEY
+        sync: false

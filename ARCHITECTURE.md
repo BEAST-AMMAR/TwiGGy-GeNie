@@ -1,0 +1,50 @@
+# Architecture — Twiggy Genie
+
+## Shape: One Deployable Monolith
+```mermaid
+flowchart LR
+  EXT["Claude Desktop / Cursor / Inspector"] -->|"Streamable HTTP + Bearer / OAuth PKCE"| MCP["/mcp (MCPServer 2.4.1)"]
+  UI["React 19 + Vite (Editorial UI)"] -->|"REST + SSE"| API["FastAPI REST"]
+  UI -->|"SSE chat + trace"| AG["Genie Agent"]
+  AG --> LLM["Gemini primary / Groq fallback / Local rules"]
+  AG --> DOM["Domain Services + Guardrails"]
+  MCP --> DOM
+  API --> DOM
+  DOM --> CACHE["In-memory Static Catalog (no description field!)"]
+  DOM --> DB["Postgres (Neon / Docker) or SQLite local"]
+  SIM["Time-derived Order Simulator"] --> DB
+```
+
+**Core Rule:** REST and MCP are ultra-thin adapters. Every business, diet, allergen, budget, confirmation, ETA, and isolation rule lives **once** in `backend/app/domain/`.
+
+## Repository Layout
+```
+backend/
+  app/
+    main.py            # FastAPI monolith, lifespan, CORS, security headers, /mcp mount, SPA
+    config.py          # pydantic-settings config
+    db/                # SQLAlchemy 2.x models, Neon-pooler-aware engine, idempotent seed + cache
+    domain/            # rules, services, security (argon2id + SHA-256 tokens), rate_limit, group_order, red_team, weather
+    api/               # schemas, REST + SSE routes, optional OAuth 2.0 + PKCE (T3/S1)
+    mcp/               # MCPServer (mcp==2.4.1) exposing the exact 8 contract tools
+    agent/             # Gemini/Groq adapters + code-controlled turn loop + Hinglish fallback
+  migrations/          # Alembic env (uses DATABASE_URL_UNPOOLED for Neon direct migrations)
+  evals/               # 40 dataset intents + 10 adversarial prompts -> latest.json
+  tests/               # 32+ pytest unit, integration, isolation, OAuth, MCP & agent tests
+frontend/
+  src/                 # React 19 + TypeScript + Vite (Newsreader / Mukta / JetBrains Mono)
+docs/                  # PRD, AGENT_DESIGN, API_AND_MCP_CONTRACT, RELIABILITY, SECURITY (updated: 8 injections!), TEST_AND_EVAL, UI_SPEC
+Dockerfile             # 3-stage non-root build (Node 22 -> uv Python 3.12 -> slim runtime)
+docker-compose.yml     # Local Postgres 16 + Twiggy Genie app
+render.yaml            # Render Blueprint
+MEMORY.md              # Persistent project context from discovery to closeout
+PROJECT_DIARY.md       # Step-by-step engineering rationale and tool decisions
+FAILURES.md            # Real failures caught & fixed (never hand-edited)
+```
+
+## Security & Reliability Highlights
+- **8 Poisoned Restaurants Isolated at Load Time:** `CachedRestaurant` deliberately omits `description` (`R007, R023, R041, R058, R077, R096, R111, R118`), making indirect prompt injection physically impossible to leak.
+- **No Excessive Agency (OWASP LLM06):** `place_order` is never exposed to the Genie LLM. Confirmation is code-enforced with a 5-min single-use random `confirmation_id`, cart-hash binding, and mandatory second confirmation strictly above Rs 2000.
+- **Neon Postgres Safety:** Pooled (`-pooler`) URL with `prepare_threshold=None` and `pool_pre_ping=True` for app runtime; direct (`DATABASE_URL_UNPOOLED`) URL for Alembic migrations; `/health` never touches the DB.
+- **Clock Safety:** Open hours evaluated in `Asia/Kolkata` (handles overnight `18:00-02:00`); naive DB timestamps normalized strictly to `UTC`.
+- **Residual Risk (Documented):** Over MCP, an external assistant could pass `confirm_high_value=true` itself because the protocol cannot cryptographically prove a human clicked yes. Future fix: out-of-band push/web approval link.
