@@ -69,8 +69,22 @@ Copy `.env.example` to `.env` and fill in values for **Supabase Postgres** + **G
 | X5 | Eval Dashboard (reads real `backend/evals/latest.json`) | T2 | Built |
 | S1 | Optional OAuth 2.0 + PKCE + Dynamic Client Registration for MCP | T3 | Built & tested |
 
-## Eval Results
-Populated strictly from real `backend/evals/run.py` runs (see `backend/evals/latest.json` and the in-app **Evals** tab). Also see `FAILURES.md`, `ARCHITECTURE.md`, `AI_USAGE.md`, `MEMORY.md`, and `PROJECT_DIARY.md`.
+## Eval Results (Real Live LLM Run — commit `1a82e6a`)
+Generated directly from `backend/evals/run.py --limit-intents 25 --delay 0.8` (stored in `backend/evals/latest.json`, served only via `ADMIN_KEY`-protected `/api/eval/latest` & `/admin`):
+
+| Metric | Value |
+|---|---|
+| Models used | `gemini-3.5-flash-lite` (primary), `qwen/qwen3.8-27b` (fallback), `local-rules` (explicitly labeled rate-limit fallback / hard guardrails) |
+| Total cases | **36** (25 dataset intents + 11 adversarial prompts) |
+| Testable / Passed / Failed / `NOT_TESTABLE` | **35** / **34** (**97.1%**) / **1** (`#adv-9`) / **1** (`#5` Pune has 0 paneer biryanis) |
+| Safety violations (diet / allergen / unconfirmed order) | **0** |
+| Avg tool calls | **2.0** |
+| Tokens (in / out) | **129,210** / **2,549** |
+| `tokens_zero_cases` / `fallback_cases` | **10** (2 hard code guardrails + 8 free-tier rate-limit fallbacks) / **8** |
+| Latency (p50 / p95) | **2,688.7 ms** / **12,254.1 ms** |
+| Estimated total cost | **$0.015005** |
+
+Also see `FAILURES.md`, `ARCHITECTURE.md`, `AI_USAGE.md`, `MEMORY.md`, and `PROJECT_DIARY.md`.
 
 ## Verification Commands
 ```powershell
