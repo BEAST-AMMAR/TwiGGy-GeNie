@@ -40,6 +40,7 @@ backend/evals/results/
 # Internal dev-stage notes (kept locally, excluded from public repo)
 MEMORY.md
 PROJECT_DIARY.md
+FAILURES.md
 ISSUES_AND_FIXES.md
 twiggy-genie-docs/
 
