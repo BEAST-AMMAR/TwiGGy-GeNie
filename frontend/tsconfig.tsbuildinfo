@@ -1,1 +1,1 @@
-{"root":["./src/app.tsx","./src/api.ts","./src/main.tsx","./src/types.ts","./src/components/authscreen.tsx","./src/components/extrasviews.tsx","./src/components/geniechat.tsx","./src/components/safetyreceipt.tsx"],"version":"5.9.3"}
+{"root":["./src/app.tsx","./src/api.ts","./src/main.tsx","./src/types.ts","./src/components/authscreen.tsx","./src/components/extrasviews.tsx","./src/components/geniechat.tsx","./src/components/locationandallergens.tsx","./src/components/safetyreceipt.tsx"],"version":"5.9.3"}

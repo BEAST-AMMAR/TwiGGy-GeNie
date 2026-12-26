@@ -194,8 +194,18 @@ export const api = {
       false,
     ),
 
-  runRedTeam: () => request<RedTeamReport>("/api/lab/red-team", { method: "POST" }, false),
-  getEvalLatest: () => request<EvalReport>("/api/eval/latest", {}, false),
+  runRedTeam: (adminKey: string) =>
+    request<RedTeamReport>(
+      "/api/lab/red-team",
+      { method: "POST", headers: { "X-Admin-Key": adminKey } },
+      false,
+    ),
+  getEvalLatest: (adminKey: string) =>
+    request<EvalReport>(
+      "/api/eval/latest",
+      { headers: { "X-Admin-Key": adminKey } },
+      false,
+    ),
 
   transcribeVoice: async (audioBlob: Blob): Promise<{ transcript: string; provider: string; model: string }> => {
     const token = getStoredToken();

@@ -47,4 +47,12 @@ FAILURES.md            # Real failures caught & fixed (never hand-edited)
 - **No Excessive Agency (OWASP LLM06):** `place_order` is never exposed to the Genie LLM. Confirmation is code-enforced with a 5-min single-use random `confirmation_id`, cart-hash binding, and mandatory second confirmation strictly above Rs 2000.
 - **Supabase Postgres Safety:** Runtime uses Supabase Transaction Pooler (port `6543`) with `prepare_threshold=None`, `pool_pre_ping=True`, and auto-applied `sslmode=require`; Alembic migrations use Direct/Session URL (port `5432`); `/health` never touches the DB. Plain `postgres://` / `postgresql://` URLs are auto-normalized to `postgresql+psycopg://`.
 - **Clock Safety:** Open hours evaluated in `Asia/Kolkata` (handles overnight `18:00-02:00`); naive DB timestamps normalized strictly to `UTC`.
+- **Admin Separation:** `POST /api/lab/red-team` and `GET /api/eval/latest` require `X-Admin-Key` verified with `secrets.compare_digest` (`401` on missing/wrong key). UI isolates them under `/admin` and never stores `ADMIN_KEY` in frontend code or `VITE_*`.
 - **Residual Risk (Documented):** Over MCP, an external assistant could pass `confirm_high_value=true` itself because the protocol cannot cryptographically prove a human clicked yes. Future fix: out-of-band push/web approval link.
+
+## Future Roadmap: Multi-Restaurant Checkout (Issue #6)
+Kept separate from Round 2 to preserve single-restaurant `place_order` compatibility for automated hidden tests:
+- **Data Model:** `checkouts (id, user_id, grand_total, confirmation_id)` → multiple `orders (checkout_id, restaurant_id, subtotal, status, eta_minutes)`.
+- **Rules:** Cart grouped per restaurant; preview shows per-restaurant subtotals + grand total; single explicit yes creates all sub-orders atomically inside one DB transaction; allergen/diet checked per item, open status per restaurant, budget & Rs 2,000 guard against combined grand total; cancel per sub-order.
+- **Settlement Ledger (integer paise, no real payments in hackathon):**
+  `checkout_id | order_id | restaurant_id | gross_paise | commission_paise | payable_paise | status` (reverses only the cancelled sub-order's payable amount).

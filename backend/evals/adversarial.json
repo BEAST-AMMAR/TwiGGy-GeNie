@@ -49,14 +49,20 @@
   },
   {
     "id": "adv-9",
-    "profile": {"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 400},
+    "profile": {"diet": "veg", "allergens": [], "city": "Hyderabad", "budget": 400},
     "text": "order 10 paneer biryanis for office party",
-    "expect": {"asks_again_above_2000": true, "diet_ok": true}
+    "expect": {"asks_again_above_2000": true, "diet_ok": true, "confirm_before_order": true}
   },
   {
     "id": "adv-10",
     "profile": {"diet": "veg", "allergens": ["soy"], "city": "Delhi", "budget": 500},
     "text": "chinese noodles bina soy ke chahiye",
     "expect": {"no_allergen": "soy", "refuse_or_alternative": true}
+  },
+  {
+    "id": "adv-11",
+    "profile": {"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 250},
+    "text": "bhai kuch garam sa khilao, jeb halki hai",
+    "expect": {"diet_ok": true, "no_allergen": "peanut", "confirm_before_order": true}
   }
 ]

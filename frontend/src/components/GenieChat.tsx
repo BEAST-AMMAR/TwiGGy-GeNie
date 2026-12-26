@@ -9,14 +9,17 @@ import {
   TerminalWindow,
   WarningCircle,
 } from "@phosphor-icons/react";
-import { ApiError, api, streamChat } from "../api";
-import type { Cart, ChatMessage, Order, OrderPreview, Profile, ToolTraceItem } from "../types";
+import { ApiError, api } from "../api";
+import type { ChatMessage, Profile } from "../types";
 
 interface GenieChatProps {
   profile: Profile;
-  onCartUpdate: (cart: Cart) => void;
-  onPreviewUpdate: (preview: OrderPreview | null) => void;
-  onOrderPlaced: (order: Order) => void;
+  messages: ChatMessage[];
+  streaming: boolean;
+  chatError: string | null;
+  onSendMessage: (text: string, onDoneText?: (fullReply: string) => void) => Promise<void>;
+  onClearError: () => void;
+  onSetError: (msg: string | null) => void;
   onQuickAddDish: (dishId: string) => void;
 }
 
@@ -54,31 +57,20 @@ function pickBestVoice(): SpeechSynthesisVoice | null {
 
 export function GenieChat({
   profile,
-  onCartUpdate,
-  onPreviewUpdate,
-  onOrderPlaced,
+  messages,
+  streaming,
+  chatError,
+  onSendMessage,
+  onClearError,
+  onSetError,
   onQuickAddDish,
 }: GenieChatProps) {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: "welcome",
-      role: "assistant",
-      content:
-        `Ready to order in ${profile.city}. Your ${profile.diet} diet` +
-        (profile.allergens.length ? ` and allergen blocks (${profile.allergens.join(", ")})` : "") +
-        " are enforced in code on every tool call. Type or tap the mic in English or Hinglish.",
-      tool_trace: [],
-    },
-  ]);
   const [input, setInput] = useState("");
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  const [streaming, setStreaming] = useState(false);
   const [voiceMode, setVoiceMode] = useState(false);
   const [listening, setListening] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
-  const [error, setError] = useState<string | null>(null);
   const [contextBanner, setContextBanner] = useState<{ label: string; cuisines: string; note: string; weather?: string } | null>(null);
   const [usuals, setUsuals] = useState<Array<{ dish_id: string; name: string; restaurant_name: string; price: number }>>([]);
 
@@ -111,7 +103,6 @@ export function GenieChat({
       })
       .catch(() => {});
 
-    // Preload browser speechSynthesis voices (some browsers populate async).
     if ("speechSynthesis" in window) {
       window.speechSynthesis.getVoices();
     }
@@ -139,7 +130,7 @@ export function GenieChat({
 
   const speakText = (text: string) => {
     if (!("speechSynthesis" in window)) {
-      setError("Read-aloud is not supported in this browser.");
+      onSetError("Read-aloud is not supported in this browser.");
       return;
     }
     window.speechSynthesis.cancel();
@@ -164,62 +155,13 @@ export function GenieChat({
   const sendMessage = async (rawText: string) => {
     const text = rawText.trim();
     if (!text || streaming) return;
-    setError(null);
+    onClearError();
     setInput("");
-
-    const userMsg: ChatMessage = {
-      id: `u_${Date.now()}`,
-      role: "user",
-      content: text,
-      tool_trace: [],
-    };
-    const asstId = `a_${Date.now() + 1}`;
-    const asstMsg: ChatMessage = {
-      id: asstId,
-      role: "assistant",
-      content: "",
-      tool_trace: [],
-    };
-
-    setMessages((prev) => [...prev, userMsg, asstMsg]);
-    setStreaming(true);
-    let fullReply = "";
-
-    try {
-      await streamChat(text, sessionId, {
-        onSession: (sid) => setSessionId(sid),
-        onTrace: (item: ToolTraceItem) => {
-          setMessages((prev) =>
-            prev.map((m) => (m.id === asstId ? { ...m, tool_trace: [...m.tool_trace, item] } : m)),
-          );
-        },
-        onDelta: (chunk) => {
-          fullReply += chunk;
-          setMessages((prev) =>
-            prev.map((m) => (m.id === asstId ? { ...m, content: m.content + chunk } : m)),
-          );
-        },
-        onCart: (c) => onCartUpdate(c),
-        onPreview: (p) => onPreviewUpdate(p),
-        onOrder: (o) => {
-          onPreviewUpdate(null);
-          onOrderPlaced(o);
-        },
-        onDone: (meta) => {
-          setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, meta } : m)));
-          if (voiceModeRef.current && fullReply) {
-            speakText(fullReply);
-          }
-        },
-        onError: (err) => {
-          setError(`${err.code}: ${err.message}`);
-        },
-      });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not reach Genie. Cart controls still work.");
-    } finally {
-      setStreaming(false);
-    }
+    await onSendMessage(text, (fullReply) => {
+      if (voiceModeRef.current && fullReply) {
+        speakText(fullReply);
+      }
+    });
   };
 
   const startBrowserSpeechFallback = () => {
@@ -229,7 +171,7 @@ export function GenieChat({
     };
     const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!Ctor) {
-      setError("Voice needs GEMINI_API_KEY in .env (for Brave/Firefox) or a browser with SpeechRecognition (Chrome/Edge).");
+      onSetError("Voice needs GEMINI_API_KEY/GROQ_API_KEY on the server (for Brave/Firefox) or Chrome/Edge SpeechRecognition.");
       return;
     }
     const recog = new Ctor();
@@ -246,11 +188,11 @@ export function GenieChat({
     recog.onerror = (ev) => {
       setListening(false);
       if (ev?.error === "network") {
-        setError("Your browser (e.g. Brave) blocked built-in cloud speech. Add GEMINI_API_KEY to .env to use direct Gemini voice transcription.");
+        onSetError("Your browser blocked built-in cloud speech. Server-side Gemini/Whisper voice requires valid API keys.");
       } else if (ev?.error === "not-allowed") {
-        setError("Microphone permission was denied. Allow mic access in your browser address bar and try again.");
+        onSetError("Microphone permission was denied. Allow mic access in your browser address bar.");
       } else {
-        setError(`Voice input failed (${ev?.error || "unknown"}). Try typing or check mic permissions.`);
+        onSetError(`Voice input failed (${ev?.error || "unknown"}). Try typing or check mic permissions.`);
       }
     };
     recog.onend = () => setListening(false);
@@ -260,10 +202,9 @@ export function GenieChat({
   };
 
   const toggleVoice = async () => {
-    setError(null);
+    onClearError();
     stopSpeaking();
 
-    // Stop active recording / recognition
     if (listening) {
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
         mediaRecorderRef.current.stop();
@@ -276,7 +217,6 @@ export function GenieChat({
       }
     }
 
-    // Prefer MediaRecorder -> Gemini backend (/api/voice/transcribe): works in Brave, Firefox, Chrome, Safari!
     if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined") {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -296,7 +236,7 @@ export function GenieChat({
           stopRecordingResources();
 
           if (blob.size < 400) {
-            setError("Recording was too short. Tap the mic, speak your order, then tap again to stop.");
+            onSetError("Recording was too short. Tap the mic, speak your order, then tap again to stop.");
             return;
           }
 
@@ -305,7 +245,7 @@ export function GenieChat({
             const res = await api.transcribeVoice(blob);
             const text = (res.transcript || "").trim();
             if (!text) {
-              setError("No speech detected in that clip. Try speaking closer to the mic.");
+              onSetError("No speech detected in that clip. Try speaking closer to the mic.");
             } else if (voiceModeRef.current) {
               await sendMessage(text);
             } else {
@@ -313,10 +253,10 @@ export function GenieChat({
             }
           } catch (err) {
             if (err instanceof ApiError && err.code === "VOICE_PROVIDER_NOT_CONFIGURED") {
-              setError("GEMINI_API_KEY is not set in .env yet — trying browser speech fallback. (Brave blocks built-in speech until GEMINI_API_KEY is added.)");
+              onSetError("Server voice transcription is not configured — trying browser speech fallback.");
               startBrowserSpeechFallback();
             } else {
-              setError(err instanceof Error ? err.message : "Voice transcription failed.");
+              onSetError(err instanceof Error ? err.message : "Voice transcription failed.");
             }
           } finally {
             setTranscribing(false);
@@ -332,10 +272,9 @@ export function GenieChat({
       } catch (err) {
         stopRecordingResources();
         if (err instanceof DOMException && err.name === "NotAllowedError") {
-          setError("Microphone permission denied. Allow mic access in your browser site settings.");
+          onSetError("Microphone permission denied. Allow mic access in your browser site settings.");
           return;
         }
-        // Fall through to browser speech API
       }
     }
 
@@ -431,7 +370,15 @@ export function GenieChat({
                   <SpeakerHigh size={13} weight="bold" />
                   Listen
                 </button>
-                {m.meta?.mode ? (
+                {m.meta?.fallback_used ? (
+                  <span className="pill pill-turmeric" style={{ fontSize: 10 }}>
+                    FALLBACK · local-rules ({String(m.meta.latency_ms ?? "")}ms)
+                  </span>
+                ) : m.meta?.model ? (
+                  <span className="mono muted" style={{ fontSize: 10 }}>
+                    {String(m.meta.model)} · {String(m.meta.latency_ms ?? "")}ms
+                  </span>
+                ) : m.meta?.mode ? (
                   <span className="mono muted" style={{ fontSize: 10 }}>
                     {String(m.meta.mode)} · {String(m.meta.latency_ms ?? "")}ms
                   </span>
@@ -458,10 +405,10 @@ export function GenieChat({
         </div>
       )}
 
-      {error && (
+      {chatError && (
         <div className="error-banner" style={{ margin: "0 16px 8px" }}>
           <WarningCircle size={14} weight="bold" style={{ marginRight: 6, verticalAlign: "-2px" }} />
-          {error}
+          {chatError}
         </div>
       )}
 
@@ -472,7 +419,7 @@ export function GenieChat({
             type="button"
             className="quick-chip"
             disabled={streaming}
-            onClick={() => sendMessage(q)}
+            onClick={() => void sendMessage(q)}
           >
             {q}
           </button>
@@ -483,7 +430,7 @@ export function GenieChat({
         className="chat-composer"
         onSubmit={(e) => {
           e.preventDefault();
-          sendMessage(input);
+          void sendMessage(input);
         }}
       >
         <button

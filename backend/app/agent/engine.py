@@ -176,7 +176,8 @@ def _build_system_prompt(profile: dict[str, Any], cart: dict[str, Any], pending:
         "3) Never claim an order was placed — you cannot place orders; always stop at preview_order and ask the user to confirm. "
         "4) If the request is ambiguous ('something nice') or references an empty cart ('make it two'), ask exactly ONE short clarifying question without changing the cart. "
         "5) If no safe dish exists (e.g., soy-free veg Chinese), say so clearly and offer another cuisine. "
-        "6) Keep replies concise, warm, plain English (matching Hinglish if user writes Hinglish). No emojis."
+        "6) For dinner or lunch requests, prefer main meal cuisines (North Indian, South Indian, Biryani, Healthy, Chinese, Seafood) over Desserts or Street Food snacks unless the user asked for snacks/desserts. "
+        "7) Keep replies concise, warm, plain English (matching Hinglish if user writes Hinglish). No emojis."
     )
 
 
@@ -478,6 +479,12 @@ def _run_deterministic_turn(
         )
         return prefix + hint_text + alt_text, trace, None, None
 
+    # Sort open restaurants first; for dinner/lunch requests, prefer main meals over snacks/desserts.
+    is_main_meal = bool(re.search(r"\b(dinner|lunch|meal|khana|bhojan)\b", low)) and not cuisine
+    if is_main_meal:
+        meal_cuisines = {"North Indian", "South Indian", "Biryani", "Healthy", "Chinese", "Seafood"}
+        rests.sort(key=lambda r: (r["cuisine"] not in meal_cuisines, -r["rating"], r["eta_minutes"]))
+
     # Pick best restaurant and fetch menu to add the best safe matching dish
     chosen_rest = rests[0]
     menu = _call("get_menu", {"restaurant_id": chosen_rest["id"]})
@@ -727,9 +734,12 @@ async def run_chat_turn_stream(
         yield {"event": "preview", "data": preview_out}
 
     cost_usd = estimate_cost_usd(model_used, total_in, total_out) if used_mode != "deterministic_fallback" else 0.0
+    fallback_used = used_mode == "deterministic_fallback"
     meta = {
         "mode": used_mode,
+        "provider": used_mode,
         "model": model_used,
+        "fallback_used": fallback_used,
         "tool_calls": len(trace),
         "input_tokens": total_in,
         "output_tokens": total_out,

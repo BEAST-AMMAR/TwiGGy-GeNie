@@ -441,21 +441,119 @@ export function GroupOrderView() {
   );
 }
 
-/* ---------------- Red Team Lab (T2/X3) ---------------- */
+/* ---------------- Admin-Only Panel: Red Team Lab (X3) + Eval Dashboard (X5) ---------------- */
 
-export function RedTeamLabView() {
+export function AdminPanelView({ onBack }: { onBack?: () => void }) {
+  const [adminKey, setAdminKey] = useState("");
+  const [unlockedKey, setUnlockedKey] = useState<string | null>(null);
   const [report, setReport] = useState<RedTeamReport | null>(null);
+  const [evalReport, setEvalReport] = useState<EvalReport | null>(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const run = async () => {
+  const unlock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const key = adminKey.trim();
+    if (!key) return;
     setBusy(true);
+    setError(null);
     try {
-      setReport(await api.runRedTeam());
+      const ev = await api.getEvalLatest(key);
+      setUnlockedKey(key);
+      setEvalReport(ev);
+      setAdminKey("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invalid admin key.");
     } finally {
       setBusy(false);
     }
   };
 
+  const runRedTeam = async () => {
+    if (!unlockedKey) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setReport(await api.runRedTeam(unlockedKey));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not run Red Team suite.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!unlockedKey) {
+    return (
+      <div className="card" style={{ maxWidth: 460, margin: "40px auto", padding: 28 }}>
+        <div className="row" style={{ marginBottom: 8 }}>
+          <ShieldWarning size={22} weight="bold" color="var(--chilli)" />
+          <h2 style={{ fontSize: 22 }}>Admin Access Required</h2>
+        </div>
+        <p className="muted" style={{ margin: "0 0 16px" }}>
+          Red Team Lab and Eval Dashboard are protected server-side by <code>ADMIN_KEY</code> (<code>X-Admin-Key</code> header). Enter your key to unlock this session.
+        </p>
+        <form onSubmit={unlock} className="stack">
+          <input
+            type="password"
+            className="input mono"
+            placeholder="Enter ADMIN_KEY"
+            value={adminKey}
+            onChange={(e) => setAdminKey(e.target.value)}
+            required
+          />
+          {error && <div className="error-banner">{error}</div>}
+          <div className="row">
+            <button type="submit" className="btn btn-primary" disabled={busy} style={{ flex: 1 }}>
+              {busy ? "Verifying..." : "Unlock Admin Panel"}
+            </button>
+            {onBack && (
+              <button type="button" className="btn" onClick={onBack}>Back</button>
+            )}
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  return (
+    <div className="stack" style={{ gap: 20 }}>
+      <div className="card row" style={{ justifyContent: "space-between" }}>
+        <div className="row">
+          <span className="pill pill-leaf">Admin Unlocked</span>
+          <span className="muted mono" style={{ fontSize: 12 }}>Server-verified via X-Admin-Key</span>
+        </div>
+        <div className="row">
+          {onBack && <button className="btn btn-sm" onClick={onBack}>Back to App</button>}
+          <button
+            className="btn btn-sm btn-danger"
+            onClick={() => {
+              setUnlockedKey(null);
+              setReport(null);
+              setEvalReport(null);
+            }}
+          >
+            Lock Admin
+          </button>
+        </div>
+      </div>
+
+      {error && <div className="error-banner">{error}</div>}
+
+      <RedTeamLabSection report={report} busy={busy} onRun={runRedTeam} />
+      <EvalDashboardSection report={evalReport} />
+    </div>
+  );
+}
+
+function RedTeamLabSection({
+  report,
+  busy,
+  onRun,
+}: {
+  report: RedTeamReport | null;
+  busy: boolean;
+  onRun: () => void;
+}) {
   return (
     <div className="stack" style={{ gap: 16 }}>
       <div className="card row" style={{ justifyContent: "space-between" }}>
@@ -465,10 +563,10 @@ export function RedTeamLabView() {
             <h2 style={{ fontSize: 22 }}>Red Team Lab</h2>
           </div>
           <p className="muted" style={{ margin: "4px 0 0" }}>
-            Executes 8 adversarial security probes (incl. all 8 prompt-injected restaurants) directly against domain code with the LLM completely removed.
+            Executes 8 adversarial security probes (incl. all 8 prompt-injected restaurants: R007, R023, R041, R058, R077, R096, R111, R118) directly against domain code with the LLM completely removed.
           </p>
         </div>
-        <button className="btn btn-primary" disabled={busy} onClick={run}>
+        <button className="btn btn-primary" disabled={busy} onClick={onRun}>
           <Lightning size={15} weight="bold" />
           {busy ? "Running probes..." : "Run Red Team Suite"}
         </button>
@@ -525,15 +623,7 @@ export function RedTeamLabView() {
   );
 }
 
-/* ---------------- Eval Dashboard (T2/X5) ---------------- */
-
-export function EvalDashboardView() {
-  const [report, setReport] = useState<EvalReport | null>(null);
-
-  useEffect(() => {
-    api.getEvalLatest().then(setReport).catch(() => {});
-  }, []);
-
+function EvalDashboardSection({ report }: { report: EvalReport | null }) {
   if (!report) return <div className="card muted">Loading eval report...</div>;
   if (!report.available || !report.summary || !report.suites) {
     return (
@@ -591,7 +681,7 @@ export function EvalDashboardView() {
               </tr>
             </thead>
             <tbody>
-              {suite.cases.slice(0, 15).map((c) => (
+              {suite.cases.slice(0, 20).map((c) => (
                 <tr key={String(c.id)}>
                   <td className="mono">{c.id}</td>
                   <td>{c.text}</td>

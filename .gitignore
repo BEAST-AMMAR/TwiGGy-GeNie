@@ -37,3 +37,6 @@ backend/evals/results/
 Thumbs.db
 .vscode/
 .idea/
+
+.vercel
+.env*

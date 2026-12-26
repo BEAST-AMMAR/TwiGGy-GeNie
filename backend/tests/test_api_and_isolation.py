@@ -34,12 +34,18 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
     monkeypatch.setattr(svc_mod, "is_open_now", _noon_open_now)
     monkeypatch.setattr(go_mod, "is_open_now", _noon_open_now)
+    monkeypatch.setenv("ADMIN_KEY", "test-admin-secret-key")
+    from app.config import get_settings
+    get_settings.cache_clear()
 
     rate_limiter.reset()
     db_file = tmp_path / "test_twiggy.db"
     app = create_app(database_url=f"sqlite:///{db_file.as_posix()}", auto_seed=True)
-    with TestClient(app) as tc:
-        yield tc
+    try:
+        with TestClient(app) as tc:
+            yield tc
+    finally:
+        get_settings.cache_clear()
 
 
 def _eval_headers(client: TestClient, diet: str = "veg", allergens: list[str] | None = None, city: str = "Bengaluru", budget: int = 500) -> dict[str, str]:
@@ -111,14 +117,47 @@ def test_auth_isolation_and_order_lifecycle(client: TestClient) -> None:
     assert cancelled.json()["status"] == "CANCELLED"
 
 
-def test_red_team_lab_all_8_probes_pass_no_llm(client: TestClient) -> None:
-    resp = client.post("/api/lab/red-team")
+def test_red_team_lab_and_eval_require_admin_key(client: TestClient) -> None:
+    # Missing or wrong X-Admin-Key MUST return 401
+    assert client.post("/api/lab/red-team").status_code == 401
+    assert client.post("/api/lab/red-team", headers={"X-Admin-Key": "wrong"}).status_code == 401
+    assert client.get("/api/eval/latest").status_code == 401
+    assert client.get("/api/eval/latest", headers={"X-Admin-Key": "wrong"}).status_code == 401
+
+    admin_hdr = {"X-Admin-Key": "test-admin-secret-key"}
+    assert client.get("/api/eval/latest", headers=admin_hdr).status_code == 200
+
+    resp = client.post("/api/lab/red-team", headers=admin_hdr)
     assert resp.status_code == 200
     data = resp.json()
     assert data["llm_invoked"] is False
     assert data["total"] == 8
     assert data["failed"] == 0, data["probes"]
     assert len(KNOWN_INJECTED_RESTAURANT_IDS) == 8
+
+
+def test_multiple_concurrent_orders_from_different_restaurants(client: TestClient) -> None:
+    hdr = _eval_headers(client, diet="nonveg", allergens=[], city="Bengaluru", budget=1000)
+    rests = [r for r in client.get("/api/restaurants?limit=10", headers=hdr).json()["restaurants"] if r["is_open"]]
+    assert len(rests) >= 2
+
+    # Order #1 from Restaurant A
+    d1 = next(d for d in client.get(f"/api/restaurants/{rests[0]['id']}/menu", headers=hdr).json()["dishes"] if d["orderable"])
+    assert client.post("/api/cart/items", headers=hdr, json={"dish_id": d1["id"], "quantity": 1}).status_code == 200
+    c1 = client.post("/api/orders/preview", headers=hdr, json={}).json()["confirmation_id"]
+    o1 = client.post("/api/orders", headers=hdr, json={"confirmation_id": c1})
+    assert o1.status_code == 200
+
+    # Immediately place Order #2 from Restaurant B while Order #1 is still PLACED
+    d2 = next(d for d in client.get(f"/api/restaurants/{rests[1]['id']}/menu", headers=hdr).json()["dishes"] if d["orderable"])
+    assert client.post("/api/cart/items", headers=hdr, json={"dish_id": d2["id"], "quantity": 1}).status_code == 200
+    c2 = client.post("/api/orders/preview", headers=hdr, json={}).json()["confirmation_id"]
+    o2 = client.post("/api/orders", headers=hdr, json={"confirmation_id": c2})
+    assert o2.status_code == 200
+
+    orders = client.get("/api/orders", headers=hdr).json()["orders"]
+    assert len(orders) == 2
+    assert {o["order_id"] for o in orders} == {o1.json()["order_id"], o2.json()["order_id"]}
 
 
 def test_group_order_enforces_per_member_safety(client: TestClient) -> None:

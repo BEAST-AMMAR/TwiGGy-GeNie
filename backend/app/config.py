@@ -26,6 +26,7 @@ class Settings(BaseSettings):
 
     # Security & tokens
     secret_key: str = "dev-only-secret-change-in-production-32bytes-min"
+    admin_key: str = ""  # Required via X-Admin-Key header for /api/lab/* and /api/eval/latest
     token_ttl_hours: int = Field(default=24, ge=1, le=720)
     eval_token_ttl_hours: int = Field(default=24, ge=1, le=168)
     session_cookie_secure: bool = False

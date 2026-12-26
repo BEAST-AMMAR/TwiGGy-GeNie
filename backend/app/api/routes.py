@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import secrets
 from collections.abc import AsyncIterable
 from pathlib import Path
 from typing import Annotated, Any
@@ -70,6 +71,20 @@ def get_current_user_id(
 
 
 CurrentUserDep = Annotated[str, Depends(get_current_user_id)]
+
+
+def require_admin(x_admin_key: Annotated[str, Header(alias="X-Admin-Key")] = "") -> None:
+    """Protect Red Team Lab and Eval Dashboard endpoints with constant-time ADMIN_KEY check."""
+    expected = get_settings().admin_key.strip()
+    if not expected or not x_admin_key or not secrets.compare_digest(x_admin_key.encode("utf-8"), expected.encode("utf-8")):
+        raise DomainError(
+            "UNAUTHORIZED",
+            "Admin access required. Provide a valid X-Admin-Key header.",
+            status_code=401,
+        )
+
+
+AdminDep = Annotated[None, Depends(require_admin)]
 
 
 # ---------------------------------------------------------------------------
@@ -388,12 +403,12 @@ def add_group_dish(share_code: str, body: GroupItemRequest, db: DBDep) -> dict[s
     )
 
 
-@router.post("/api/lab/red-team", tags=["lab"])
+@router.post("/api/lab/red-team", tags=["lab"], dependencies=[Depends(require_admin)])
 def run_red_team_lab(db: DBDep) -> dict[str, Any]:
     return red_team.run_red_team_suite(db)
 
 
-@router.get("/api/eval/latest", tags=["eval"])
+@router.get("/api/eval/latest", tags=["eval"], dependencies=[Depends(require_admin)])
 def latest_eval_report() -> dict[str, Any]:
     candidates = [
         REPO_ROOT / "backend" / "evals" / "latest.json",
