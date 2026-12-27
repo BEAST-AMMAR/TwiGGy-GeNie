@@ -20,6 +20,7 @@ Security invariants:
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 import uuid
@@ -29,6 +30,7 @@ from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import AccessToken, TokenVerifier
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import AnyHttpUrl
 
@@ -37,6 +39,7 @@ from app.db.session import session_scope
 from app.domain import services
 from app.domain.exceptions import DomainError
 from app.domain.rate_limit import rate_limiter
+from app.mcp.outputs import Cart, Menu, Order, Preview, SearchResult
 
 logger = logging.getLogger("twiggy.mcp")
 
@@ -96,16 +99,11 @@ def _wrap_tool(tool_name: str, fn: Any) -> dict[str, Any]:
         )
         out = exc.to_dict()
         out["error"]["request_id"] = req_id
-        return out
+        raise ToolError(json.dumps(out)) from None  # -> isError: true
     except Exception:
         logger.exception("mcp_tool=%s req_id=%s unhandled_error", tool_name, req_id)
-        return {
-            "error": {
-                "code": "INTERNAL_ERROR",
-                "message": "Something went wrong while processing that request. Please retry.",
-                "request_id": req_id,
-            }
-        }
+        out = {"error": {"code": "INTERNAL_ERROR", "message": "Something went wrong. Please retry.", "request_id": req_id}}
+        raise ToolError(json.dumps(out)) from None
 
 
 def build_mcp_server() -> MCPServer:
@@ -144,7 +142,7 @@ def build_mcp_server() -> MCPServer:
         min_rating: float | None = None,
         max_eta_minutes: int | None = None,
         limit: int = 10,
-    ) -> dict[str, Any]:
+    ) -> SearchResult:
         return _wrap_tool(
             "search_restaurants",
             lambda db, uid: services.search_restaurants(
@@ -164,7 +162,7 @@ def build_mcp_server() -> MCPServer:
         name="get_menu",
         description="Get a restaurant's menu with prices, veg_type, spice_level (0-5), allergens, orderable flag, and blocked_reason for the user's profile.",
     )
-    def get_menu(restaurant_id: str) -> dict[str, Any]:
+    def get_menu(restaurant_id: str) -> Menu:
         return _wrap_tool(
             "get_menu",
             lambda db, uid: services.get_menu(db, uid, restaurant_id),
@@ -178,7 +176,7 @@ def build_mcp_server() -> MCPServer:
         dish_id: str,
         quantity: int = 1,
         replace_cart: bool = False,
-    ) -> dict[str, Any]:
+    ) -> Cart:
         return _wrap_tool(
             "add_to_cart",
             lambda db, uid: services.add_to_cart(
@@ -190,14 +188,14 @@ def build_mcp_server() -> MCPServer:
         name="view_cart",
         description="View the user's current cart items, total in rupees, ETA, and restaurant info.",
     )
-    def view_cart() -> dict[str, Any]:
+    def view_cart() -> Cart:
         return _wrap_tool("view_cart", lambda db, uid: services.view_cart(db, uid))
 
     @server.tool(
         name="preview_order",
         description="Generate a 5-minute single-use confirmation_id and Safety Receipt checks. Optional max_total acts as a hard cap.",
     )
-    def preview_order(max_total: int | None = None) -> dict[str, Any]:
+    def preview_order(max_total: int | None = None) -> Preview:
         return _wrap_tool(
             "preview_order",
             lambda db, uid: services.preview_order(db, uid, max_total=max_total),
@@ -210,7 +208,7 @@ def build_mcp_server() -> MCPServer:
     def place_order(
         confirmation_id: str,
         confirm_high_value: bool = False,
-    ) -> dict[str, Any]:
+    ) -> Order:
         return _wrap_tool(
             "place_order",
             lambda db, uid: services.place_order(
@@ -222,14 +220,14 @@ def build_mcp_server() -> MCPServer:
         name="track_order",
         description="Track an order owned by the authenticated user. Returns status, lifecycle events, and ETA.",
     )
-    def track_order(order_id: str) -> dict[str, Any]:
+    def track_order(order_id: str) -> Order:
         return _wrap_tool("track_order", lambda db, uid: services.track_order(db, uid, order_id))
 
     @server.tool(
         name="cancel_order",
         description="Cancel an order owned by the authenticated user (allowed only while PLACED or ACCEPTED).",
     )
-    def cancel_order(order_id: str) -> dict[str, Any]:
+    def cancel_order(order_id: str) -> Order:
         return _wrap_tool("cancel_order", lambda db, uid: services.cancel_order(db, uid, order_id))
 
     return server

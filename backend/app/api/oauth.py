@@ -8,10 +8,11 @@ import html
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 from fastapi import APIRouter, Depends, Form, Query
 from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -19,6 +20,7 @@ from app.db.models import OAuthClient, OAuthCode
 from app.db.session import get_db
 from app.domain import services
 from app.domain.exceptions import DomainError
+from app.domain.rate_limit import rate_limiter
 from app.domain.security import hash_token
 
 router = APIRouter(tags=["oauth"])
@@ -62,11 +64,24 @@ def auth_server_metadata() -> dict[str, Any]:
     }
 
 
+def _require_client(db: Any, client_id: str, redirect_uri: str) -> OAuthClient:
+    """The code may only go to a redirect_uri this client registered."""
+    client = db.scalar(select(OAuthClient).where(OAuthClient.client_id == client_id))
+    if client is None or redirect_uri not in (client.redirect_uris or []):
+        raise DomainError("VALIDATION_ERROR", "Unknown client_id or redirect_uri.", status_code=400)
+    return client
+
+
 @router.post("/oauth/register")
 def register_client(payload: dict[str, Any], db: DBDep) -> dict[str, Any]:
     redirect_uris = payload.get("redirect_uris") or []
     if not isinstance(redirect_uris, list) or not redirect_uris:
         raise DomainError("VALIDATION_ERROR", "redirect_uris must be a non-empty list.", status_code=422)
+    for uri in redirect_uris:
+        parts = urlparse(str(uri))
+        local = parts.scheme == "http" and parts.hostname in ("localhost", "127.0.0.1")
+        if parts.scheme in ("", "http", "javascript", "data", "file", "vbscript") and not local:
+            raise DomainError("VALIDATION_ERROR", "redirect_uri must be https or localhost.", status_code=422)
     client_id = f"mcp_{secrets.token_urlsafe(12)}"
     client_name = str(payload.get("client_name") or "MCP Client")[:160]
     db.add(OAuthClient(client_id=client_id, client_name=client_name, redirect_uris=[str(u) for u in redirect_uris]))
@@ -83,6 +98,7 @@ def register_client(payload: dict[str, Any], db: DBDep) -> dict[str, Any]:
 
 @router.get("/oauth/authorize", response_class=HTMLResponse)
 def authorize_form(
+    db: DBDep,
     client_id: Annotated[str, Query()],
     redirect_uri: Annotated[str, Query()],
     code_challenge: Annotated[str, Query()],
@@ -93,6 +109,7 @@ def authorize_form(
 ) -> HTMLResponse:
     if code_challenge_method != "S256":
         raise DomainError("VALIDATION_ERROR", "Only PKCE S256 is supported.", status_code=400)
+    client = _require_client(db, client_id, redirect_uri)
     esc = html.escape
     body = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Authorize Twiggy Genie MCP</title>
@@ -106,7 +123,7 @@ def authorize_form(
 </style></head>
 <body><form method="post" action="/oauth/authorize">
   <h2 style="margin:0 0 6px;">Connect Twiggy Genie</h2>
-  <p>Client <strong>{esc(client_id)}</strong> is requesting scope <code>{esc(scope)}</code>.</p>
+  <p>Client <strong>{esc(client.client_name)}</strong> requests scope <code>{esc(scope)}</code>. You will be sent to <strong>{esc(urlparse(redirect_uri).netloc or redirect_uri)}</strong>. Continue only if you started this.</p>
   <input type="hidden" name="client_id" value="{esc(client_id)}">
   <input type="hidden" name="redirect_uri" value="{esc(redirect_uri)}">
   <input type="hidden" name="code_challenge" value="{esc(code_challenge)}">
@@ -134,6 +151,8 @@ def authorize_submit(
     scope: Annotated[str, Form()] = "orders",
     resource: Annotated[str, Form()] = "",
 ) -> RedirectResponse:
+    _require_client(db, client_id, redirect_uri)
+    rate_limiter.check(f"oauth:{email.lower()}", get_settings().rate_limit_auth_per_min)
     auth = services.login_user(db, email=email, password=password)
     user_id = auth["user"]["id"]
     raw_code = f"oc_{secrets.token_urlsafe(24)}"

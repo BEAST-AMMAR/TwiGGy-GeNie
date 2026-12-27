@@ -96,6 +96,13 @@ def create_app(*, database_url: str | None = None, auto_seed: bool = True) -> Fa
     if settings.mcp_oauth_enabled:
         app.include_router(oauth_router)
 
+    # Serve /mcp directly: rewrite it to the mounted "/mcp/" instead of a 307 redirect.
+    @app.middleware("http")
+    async def mcp_without_slash(request: Request, call_next: Any) -> Any:
+        if request.scope["path"] == "/mcp":
+            request.scope["path"] = "/mcp/"
+        return await call_next(request)
+
     # Mount Streamable HTTP MCP endpoint at /mcp
     app.mount("/mcp", mcp_app)
 

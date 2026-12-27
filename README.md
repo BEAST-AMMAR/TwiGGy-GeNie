@@ -4,7 +4,7 @@ A safety-verified AI food ordering platform that works from **any MCP assistant*
 
 ## Live Links
 - **Web App:** https://twiggy-genniee.vercel.app
-- **MCP Endpoint (Streamable HTTP + Bearer auth):** `https://twiggy-genniee.vercel.app/mcp/` *(keep trailing slash `/` to avoid a 307 redirect)*
+- **MCP Endpoint (Streamable HTTP + Bearer auth):** `https://twiggy-genniee.vercel.app/mcp/`
 - **Health Check:** https://twiggy-genniee.vercel.app/health
 - **GitHub Repository:** https://github.com/BEAST-AMMAR/TwiGGy-GeNie
 - **Admin Panel (Red Team Lab & Eval Dashboard):** `/admin` *(protected server-side by `ADMIN_KEY` via `X-Admin-Key` header)*
@@ -66,7 +66,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the full Mermaid diagram, data model,
 │   │   └── agent/            # Gemini 3.5 Flash Lite -> Qwen 3.8 fallback, Whisper voice, turn loop
 │   ├── evals/                # Reproducible eval harness (run.py, adversarial.json, latest.json)
 │   ├── migrations/           # Alembic config (uses DATABASE_URL_UNPOOLED)
-│   ├── tests/                # 36 pytest unit, API, isolation, OAuth, MCP, and agent tests
+│   ├── tests/                # 37 pytest unit, API, isolation, OAuth, MCP, and agent tests
 │   ├── alembic.ini
 │   ├── pyproject.toml
 │   ├── seed_cli.py
@@ -163,7 +163,7 @@ See [.env.example](.env.example). Key variables:
 ```powershell
 cd backend
 uv run ruff check app tests evals/run.py
-uv run pytest -q                          # 36 passed (domain, isolation, MCP, OAuth, admin, query parsing)
+uv run pytest -q                          # 37 passed (domain, isolation, MCP, OAuth, admin, query parsing)
 uv run python evals/run.py --limit-intents 25 --delay 0.8
 
 cd ..\frontend
